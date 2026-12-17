@@ -44,8 +44,9 @@ Key rules:
 - **Active -> Active (pull)**: only the merchant can call `pull_funds`. The first pull is allowed right away. Later pulls need `ledger.timestamp() >= last_pull_timestamp + interval_seconds`.
 - **Exhausted / Revoked**: the SAC rejects `transfer_from` once the allowance runs out, expires, or is set to 0. The subscriber can also call `cancel_vault` to delete the vault itself, after which `pull_funds` fails with `Vault does not exist`.
 
-See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for the full system design.
-See [Docs/MERCHANT_OPERATIONS.md](Docs/MERCHANT_OPERATIONS.md) for event indexing,
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full system design.
+See [docs/CONTRACT_REFERENCE.md](docs/CONTRACT_REFERENCE.md) for the full Soroban contract entrypoint reference.
+See [docs/MERCHANT_OPERATIONS.md](docs/MERCHANT_OPERATIONS.md) for event indexing,
 GraphQL analytics, payroll review, and past-due payment resolution.
 
 ---
@@ -544,7 +545,7 @@ Orbit/
 │   └── backend/                # Express + Supabase Merchant API
 ├── packages/checkout-widget/   # <OrbitCheckout /> React SDK (Vite)
 ├── scripts/                    # deploy.sh, execute_flow.sh
-├── Docs/                       # ARCHITECTURE, MVP_SPEC, Brand, Build_Guide
+├── docs/                       # ARCHITECTURE, CONTRACT_REFERENCE, MVP_SPEC, Brand, Build_Guide
 └── package.json                # workspace scripts (dev, build, typecheck)
 ```
 

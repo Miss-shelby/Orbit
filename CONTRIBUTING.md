@@ -23,7 +23,7 @@ Thanks for your interest in Orbit. This guide covers how to pick up an issue, se
 | `area: backend` | Merchant API (`apps/backend`) |
 | `area: frontend` | Next.js app (`apps/frontend`) |
 | `area: widget` | Checkout widget (`packages/checkout-widget`) |
-| `area: docs` | Documentation (`Docs/`, READMEs, docs site) |
+| `area: docs` | Documentation (`docs/`, READMEs, docs site) |
 | `area: ci` | Build, test and release tooling |
 | `security` | Affects funds, keys or access control |
 
@@ -37,10 +37,10 @@ apps/backend/               Merchant API (Express + Supabase + Stellar SDK)
 apps/frontend/              Landing page and merchant dashboard (Next.js)
 packages/checkout-widget/   Embeddable checkout widget (React + Vite)
 scripts/                    Testnet deploy and end-to-end flow scripts
-Docs/                       Architecture, spec and product docs
+docs/                       Architecture, spec and product docs
 ```
 
-See [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) for how the pieces fit together.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
 
 ---
 

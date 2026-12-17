@@ -1,6 +1,6 @@
 # Orbit Merchant API
 
-See [Merchant operations](../../Docs/MERCHANT_OPERATIONS.md) for the persistent
+See [Merchant operations](../../docs/MERCHANT_OPERATIONS.md) for the persistent
 event indexer, `/health/ready`, federated `/graphql` API, wallet authentication,
 billing recovery endpoints, and required migrations for existing databases.
 
@@ -111,6 +111,27 @@ submitting a replacement. Transient failures retry after 1, 5, and 15 minutes.
 | `GET/PUT` | `/notification-templates/:type` | API key | Manage transactional templates |
 | `POST` | `/notification-templates/:type/test` | API key | Send a real test email to the merchant address |
 | `GET` | `/rates` | Public | Supported fiat → USDC pairs with their newest cached rate |
+| `GET` | `/api/rates` | Public | Cached Stellar asset rates with freshness headers |
+| `GET` | `/audit-logs` | API key | Query merchant audit log entries |
+| `POST` | `/dunning/process` | API key | Execute dunning retries for past-due subscriptions |
+| `POST` | `/subscriptions/:id/recovery-link` | API key | Generate a recovery link for a subscription |
+| `POST` | `/subscriptions/:id/cancel` | API key | Cancel a subscription and revoke credentials |
+| `POST` | `/subscriptions/:id/refund` | API key | Record a subscription refund and emit webhook |
+| `GET` | `/subscriptions/:id/timeline` | API key | Fetch lifecycle event timeline for a subscription |
+| `PUT` | `/webhooks/:id` | API key | Update a webhook endpoint |
+| `DELETE` | `/webhooks/:id` | API key | Delete a webhook endpoint |
+| `GET` | `/webhooks/deliveries` | API key | List webhook delivery attempts |
+| `POST` | `/webhooks/deliveries/:id/resend` | API key | Re-send a specific webhook delivery |
+| `POST` | `/webhooks/test` | API key | Dispatch a test webhook event |
+| `POST` | `/webhooks/:id/rotate-secret` | API key | Rotate a webhook signing secret without downtime |
+| `POST` | `/webhooks/:id/verify` | API key | Verify a webhook endpoint challenge |
+| `POST` | `/webhooks/:id/backfill` | API key | Replay historical events to a webhook |
+| `GET` | `/api/verify/invoice/:invoiceId` | API key | Verify invoice cryptographic hash and settlement |
+| `GET` | `/merchant/profile` | API key | Fetch authenticated merchant profile and branding |
+| `PATCH` | `/merchant/profile` | API key | Update merchant profile and branding |
+| `POST` | `/simulate/quote` | Public (IP rate-limited) | Cached Soroban transaction simulation quote |
+| `GET` | `/payroll/streams` | API key | List active streaming payroll streams |
+| `POST` | `/payroll/streams/claim` | API key | Build/claim a `withdraw_from_stream` transaction |
 | `POST` | `/trigger-pull` | API key | Prepare an unsigned merchant pull transaction |
 | `POST` | `/submit-pull` | API key | Verify and submit a wallet-signed pull transaction |
 | `POST` | `/relay/prepare-pull` | API key | Get the authorization entry for a gas-sponsored pull |
@@ -721,6 +742,198 @@ Request body: `{ "signed_tx_xdr": "<base64 envelope>" }`. `tx_xdr` is also accep
 
 > **Behaviour change:** `/relay/sponsor-transaction` (#169) used to fee-bump any
 > transaction it was given, unauthenticated and unthrottled. It now enforces this policy.
+
+---
+
+### 8. Additional Merchant, Webhook, Profile, Simulation & Payroll Routes
+
+All authenticated routes below use `authenticateMerchant` (`Authorization: Bearer <API_KEY>`).
+
+#### `GET /api/rates`
+- **Auth**: Public
+- **Response (`200`)**: Cached Stellar asset rates payload (`cache_status`, `rate_source`, `fresh`, `rates`) with `Cache-Control: no-store`, `X-Rate-Cache`, `X-Rate-Cache-Status`, `X-Rate-Source`, and `X-Rate-Freshness` headers.
+- **Errors**: `500` on cache worker error.
+```bash
+curl http://localhost:3001/api/rates
+```
+
+#### `GET /audit-logs`
+- **Auth**: API key
+- **Query**: `merchant_id` (optional, must match key), `action`, `resource_type`, `start_date`, `end_date`, `limit`, `offset`
+- **Response (`200`)**: `{ "audit_logs": [...], "total": 10, "limit": 50, "offset": 0 }`
+- **Errors**: `400` invalid query, `403` merchant mismatch, `500` database error.
+```bash
+curl "http://localhost:3001/audit-logs?limit=20&offset=0" -H "Authorization: Bearer $API_KEY"
+```
+
+#### `POST /dunning/process`
+- **Auth**: API key
+- **Body**: `{ "merchant_id"?: "<uuid>" }`
+- **Response (`200`)**: Summary of processed past-due dunning retries for the authenticated merchant.
+- **Errors**: `403` merchant mismatch, `500` database error.
+```bash
+curl -X POST http://localhost:3001/dunning/process -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{}'
+```
+
+#### `POST /subscriptions/:id/recovery-link`
+- **Auth**: API key
+- **Response (`200`)**: Recovery link payload (`url`, `token`, `expiresAt`).
+- **Errors**: `404` subscription not found (including cross-merchant), `500` error.
+```bash
+curl -X POST http://localhost:3001/subscriptions/sub_123/recovery-link -H "Authorization: Bearer $API_KEY"
+```
+
+#### `POST /subscriptions/:id/cancel`
+- **Auth**: API key
+- **Body**: `{ "reason"?: "merchant_requested" }`
+- **Response (`200`)**: `{ "message": "Subscription cancelled successfully", "subscription": { ... } }`
+- **Errors**: `404` subscription not found, `500` error.
+```bash
+curl -X POST http://localhost:3001/subscriptions/sub_123/cancel -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"reason":"customer_request"}'
+```
+
+#### `POST /subscriptions/:id/refund`
+- **Auth**: API key
+- **Body**: `{ "amount"?: 10000000, "reason"?: "Customer refund request", "prorated"?: false }`
+- **Response (`200`)**: `{ "message": "Refund processed successfully", "refund": { "subscription_id": "...", "amount": ..., "reason": "...", "prorated": false } }`
+- **Errors**: `404` subscription not found, `500` error.
+```bash
+curl -X POST http://localhost:3001/subscriptions/sub_123/refund -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"amount":10000000,"prorated":true}'
+```
+
+#### `GET /subscriptions/:id/timeline`
+- **Auth**: API key
+- **Response (`200`)**: Ordered timeline of subscription creation and pull/audit events.
+- **Errors**: `404` subscription not found, `500` error.
+```bash
+curl http://localhost:3001/subscriptions/sub_123/timeline -H "Authorization: Bearer $API_KEY"
+```
+
+#### `PUT /webhooks/:id`
+- **Auth**: API key
+- **Body**: `{ "url"?: "https://...", "events"?: ["payment.settled"], "active"?: true, "signing_secret"?: "..." }`
+- **Response (`200`)**: `{ "message": "Webhook updated successfully", "webhook": { ... } }`
+- **Errors**: `400` validation error, `404` webhook not found, `500` error.
+```bash
+curl -X PUT http://localhost:3001/webhooks/wh_123 -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"active":true}'
+```
+
+#### `DELETE /webhooks/:id`
+- **Auth**: API key
+- **Response (`200`)**: `{ "message": "Webhook deleted successfully" }`
+- **Errors**: `404` webhook not found, `500` error.
+```bash
+curl -X DELETE http://localhost:3001/webhooks/wh_123 -H "Authorization: Bearer $API_KEY"
+```
+
+#### `GET /webhooks/deliveries`
+- **Auth**: API key
+- **Query**: `merchant_id` (optional, must match key), `webhook_id`, `limit` (default `50`), `offset` (default `0`)
+- **Response (`200`)**: `{ "deliveries": [...], "total": 0, "limit": 50, "offset": 0 }`
+- **Errors**: `403` merchant mismatch, `500` error.
+```bash
+curl "http://localhost:3001/webhooks/deliveries?limit=25" -H "Authorization: Bearer $API_KEY"
+```
+
+#### `POST /webhooks/deliveries/:id/resend`
+- **Auth**: API key
+- **Response (`200`)**: `{ "message": "Webhook redelivered successfully", "delivery": { ... } }`
+- **Errors**: `404` delivery record not found, `500` error.
+```bash
+curl -X POST http://localhost:3001/webhooks/deliveries/del_123/resend -H "Authorization: Bearer $API_KEY"
+```
+
+#### `POST /webhooks/test`
+- **Auth**: API key
+- **Body**: `{ "event_type"?: "payment.settled", "merchant_id"?: "<uuid>" }`
+- **Response (`200`)**: `{ "message": "Test webhook event triggered", "dispatched_count": 1, "deliveries": [...] }`
+- **Errors**: `403` merchant mismatch, `500` error.
+```bash
+curl -X POST http://localhost:3001/webhooks/test -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"event_type":"payment.settled"}'
+```
+
+#### `POST /webhooks/:id/rotate-secret`
+- **Auth**: API key
+- **Response (`200`)**: `{ "webhook": { "id": "...", "secret_rotated_at": "..." }, "signing_secret": "whsec_..." }` (`Cache-Control: no-store`).
+- **Errors**: `404` webhook not found, `500` error.
+```bash
+curl -X POST http://localhost:3001/webhooks/wh_123/rotate-secret -H "Authorization: Bearer $API_KEY"
+```
+
+#### `POST /webhooks/:id/verify`
+- **Auth**: API key
+- **Response (`200`)**: Endpoint verification result (`{ ok: true, ... }`).
+- **Errors**: `404` webhook not found, `502` endpoint verification failed, `500` error.
+```bash
+curl -X POST http://localhost:3001/webhooks/wh_123/verify -H "Authorization: Bearer $API_KEY"
+```
+
+#### `POST /webhooks/:id/backfill`
+- **Auth**: API key
+- **Body**: `{ "event_types"?: ["payment.settled"], "start_date"?: "<ISO>", "end_date"?: "<ISO>" }`
+- **Response (`200`)**: `{ "message": "Webhook backfill completed successfully", "total_events": 0, "replayed_count": 0, "deliveries": [] }`
+- **Errors**: `400` validation error, `404` webhook not found, `500` error.
+```bash
+curl -X POST http://localhost:3001/webhooks/wh_123/backfill -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{}'
+```
+
+#### `GET /api/verify/invoice/:invoiceId`
+- **Auth**: API key
+- **Response (`200`)**: `{ "invoice_id": "...", "merchant_address": "G...", "amount": ..., "verification_status": "...", "verification_hash": "<sha256>", "is_valid": true, "settled_at": "...", "settlement_transaction": "...", "verified_at": "..." }`
+- **Errors**: `404` invoice not found, `500` error.
+```bash
+curl http://localhost:3001/api/verify/invoice/inv_123 -H "Authorization: Bearer $API_KEY"
+```
+
+#### `GET /merchant/profile`
+- **Auth**: API key
+- **Response (`200`)**: `{ "merchant": { "id": "...", "name": "...", "wallet_address": "G...", "contract_id": "C...", "created_at": "...", ...branding } }`
+- **Errors**: `500` database error.
+```bash
+curl http://localhost:3001/merchant/profile -H "Authorization: Bearer $API_KEY"
+```
+
+#### `PATCH /merchant/profile`
+- **Auth**: API key
+- **Body**: `{ "name"?: "Acme", "contract_id"?: "C...", "logo_url"?: "https://...", "accent_color"?: "#..." }`
+- **Response (`200`)**: `{ "merchant": { ... } }`
+- **Errors**: `400` invalid brand profile, `503` primary DB unavailable, `500` error.
+```bash
+curl -X PATCH http://localhost:3001/merchant/profile -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"name":"Orbit Demo"}'
+```
+
+#### `POST /simulate/quote`
+- **Auth**: Public (IP rate-limited via `RPC_PROXY_RATE_LIMIT_MAX`)
+- **Body**: `{ "transaction": "<base64 XDR>" }`
+- **Response (`200`)**: Soroban `simulateTransaction` result plus `"cached": true|false`.
+- **Errors**: `400` missing `transaction`, `502` RPC error, `503` RPC proxy unavailable.
+```bash
+curl -X POST http://localhost:3001/simulate/quote -H "Content-Type: application/json" -d '{"transaction":"AAAA..."}'
+```
+
+#### `GET /payroll/streams`
+- **Auth**: API key
+- **Response (`200`)**: `{ "streams": [{ "id": "...", "recipientLabel": "...", "tokenSymbol": "USDC", "ratePerSecond": 0.01, "startTime": 1700000000000, "endTime": 1702592000000, "withdrawnAmount": 0 }] }`
+- **Errors**: `500` database error.
+```bash
+curl http://localhost:3001/payroll/streams -H "Authorization: Bearer $API_KEY"
+```
+
+#### `POST /payroll/streams/claim`
+- **Auth**: API key
+- **Body**: `{ "stream_id": "<uuid>", "amount": 10.5, "sender_address": "G..." }`
+- **Response**: Submits/prepares a `withdraw_from_stream` transaction for the authenticated merchant's stream.
+- **Errors**: `400` invalid `amount` or `sender_address`, `404` stream not found, `503` relayer or `ORBIT_CONTRACT_ID` not configured.
+```bash
+curl -X POST http://localhost:3001/payroll/streams/claim -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{"stream_id":"str_123","amount":10,"sender_address":"G..."}'
+```
+
+#### Modular Route Helpers (`register*Routes`)
+In addition to direct routes in `apps/backend/index.js`, modular domain routes are registered via:
+- `registerAnalyticsRoutes` (`analytics.js`) — `/analytics/*` (API key)
+- `registerPaymentLinkRoutes` (`payment-links.js`) — `/payment-links/*` (API key / public checkout)
+- `registerDevFundingRoutes` (`dev-faucet.js`) — `/api/dev/fund` (non-production testnet only)
+- `registerComplianceRoutes`, `registerOrganizationRoutes`, `registerInvoiceRoutes`, `registerPrivacyRoutes`, `registerUsageRoutes`, `registerCohortRoutes`, `registerNotificationTemplateRoutes`, `registerBalanceReminderRoutes`, `registerProofRoutes`, `registerSigningSessionRoutes`, `registerWebhookAlertRoutes`, `registerDunningWorkflowRoutes`, `registerCustomerPortalRoutes`, `registerFailureRecoveryRoutes`, `registerCouponRoutes`, `registerBillingResolutionRoutes`, `registerPayoutSplitRoutes`, `registerPriceIndexationRoutes`, `registerSnapshotRoutes`, `registerStorageHealthRoutes`, `registerIndexerRoutes`, `registerStripeBillingRoutes`, `registerExternalReconciliationRoutes`, `registerCredentialRoutes`, `registerHandoverRoutes`, `registerTransactionExportRoute`.
 
 ---
 

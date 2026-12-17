@@ -2,6 +2,7 @@
 
 **Orbit is the financial operating system for the global internet.**
 This document outlines the technical stack, data flow, and smart contract architecture required to build the Orbit MVP.
+For the complete list of all Soroban contract entrypoints, signatures, authorization, events, and errors, see [CONTRACT_REFERENCE.md](CONTRACT_REFERENCE.md).
 
 ---
 
