@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 const crypto = require('crypto');
 
 function registerSigningSessionRoutes(app, getSupabase, authenticateMerchant) {
@@ -8,7 +9,7 @@ function registerSigningSessionRoutes(app, getSupabase, authenticateMerchant) {
         if (!supabase) return res.status(500).json({ error: 'Supabase client not initialized' });
         const id = crypto.randomUUID();
         const { data, error } = await supabase.from('signing_sessions').insert([{ id, merchant_id: req.merchant.id, xdr, required_signers, signatures: {}, status: 'pending', expires_at: new Date(Date.now() + Math.min(expires_in_seconds, 3600) * 1000).toISOString() }]).select().single();
-        if (error) return res.status(500).json({ error: error.message });
+        if (error) return sendServerError(res, error);
         res.status(201).json({ session: data });
     });
 

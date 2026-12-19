@@ -381,7 +381,23 @@ const createRateLimiter = ({
     return middleware;
 };
 
+/**
+ * Limits failed attempts only (e.g. coupon guesses), so successful requests cost nothing.
+ * Call `isBlocked` before the attempt and `recordFailure` when it fails. The count
+ * restarts its window on every failure and clears after a quiet `windowMs`.
+ */
+const createFailureLimiter = ({ store, name, windowMs, limit, message = "Too many failed attempts, please retry later" }) => ({
+    isBlocked: async (key) => Number((await store.getMany([`${name}:${key}`]))[0] ?? 0) >= limit,
+    recordFailure: (key) => store.incr(`${name}:${key}`, windowMs),
+    reject: (res) => {
+        const retryAfter = Math.ceil(windowMs / 1000);
+        return res.set('Retry-After', String(retryAfter)).status(429)
+            .json({ error: message, code: 'rate_limit_exceeded', limit, remaining: 0, retry_after: retryAfter });
+    },
+});
+
 module.exports = {
+    createFailureLimiter,
     DEFAULT_API_KEY_TIER_LIMITS,
     apiKeyTierLimitsFromEnv,
     resolveApiKeyTier,

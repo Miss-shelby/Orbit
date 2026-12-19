@@ -343,5 +343,19 @@
       "cooldown": "A reminder was already sent in the last 24 hours.",
       "dismiss": "Dismiss"
     }
+  },
+  "RetentionView": {
+    "title": "Cohort retention",
+    "subtitle": "Month-end retention from immutable subscriber lifecycle history. Current status is never projected backwards.",
+    "planIdLabel": "Plan ID",
+    "allPlansPlaceholder": "All plans",
+    "acquiredAfterLabel": "Acquired after",
+    "acquiredBeforeLabel": "Acquired before",
+    "loadingHistory": "Loading history…",
+    "cohortColumn": "Cohort",
+    "acquiredColumn": "Acquired",
+    "noCohorts": "No cohorts match these filters.",
+    "drilldownTitle": "Churn drilldown",
+    "noChurnedWallets": "No churned wallets in this cell."
   }
 }

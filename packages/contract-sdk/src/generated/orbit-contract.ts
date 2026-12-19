@@ -3,256 +3,1256 @@
 // Regenerate with: npm run generate:contract-sdk (from apps/backend)
 import { xdr } from '@stellar/stellar-sdk';
 import {
-  Numeric, StructFieldDecoders, StructFieldEncoders, addressToScVal, boolToScVal,
-  decodeAddress, decodeBool, decodeI128, decodeNative, decodeString, decodeStruct,
-  decodeU32, decodeU64, decodeVec, encodeStruct, i128ToScVal, stringToScVal,
-  u32ToScVal, u64ToScVal, vecToScVal,
+  Numeric, StructFieldDecoders, StructFieldEncoders, addressToScVal, boolToScVal, bytesToScVal,
+  decodeAddress, decodeBool, decodeBytes, decodeI128, decodeNative, decodeOption, decodeString,
+  decodeStruct, decodeTuple, decodeU32, decodeU64, decodeVec, encodeStruct, i128ToScVal,
+  optionToScVal, stringToScVal, symbolToScVal, u32ToScVal, u64ToScVal, vecToScVal,
 } from '../scval';
 
-export const ORBIT_CONTRACT_WASM = 'contracts/soroban/target/wasm32v1-none/release/orbit_soroban.wasm';
+export const ORBIT_CONTRACT_WASM = 'contracts/soroban/target/wasm32v1-none/release/orbit_contract.wasm';
 export const ORBIT_CONTRACT_SOROBAN_SDK = '27.0.6';
-export const ORBIT_CONTRACT_FUNCTION_NAMES = ['create_vault', 'create_vault_with_grace_period', 'create_vault_from_plan', 'pull_funds', 'batch_pull_funds', 'cancel_vault', 'merchant_cancel_vault', 'batch_disburse', 'propose_batch_disburse', 'approve_payroll_proposal', 'execute_payroll_proposal', 'register_plan', 'deactivate_plan', 'create_metered_vault', 'pull_metered_funds', 'pause_vault', 'resume_vault', 'update_vault_terms', 'refund_subscriber', 'set_subscriber_tier', 'create_stream', 'withdraw_from_stream', 'cancel_stream', 'get_vault', 'get_metered_vault', 'get_subscriber_badge', 'is_subscriber_active', 'get_plan'] as const;
+export const ORBIT_CONTRACT_FUNCTION_NAMES = ['approve_and_release_milestone', 'approve_milestone', 'approve_payroll_proposal', 'approve_swap_router', 'batch_create_vaults_delegated', 'batch_disburse', 'batch_disburse_delegated', 'batch_disburse_multisig', 'batch_pause_vaults', 'batch_pull_funds', 'batch_renew_vaults', 'batch_unpause_vaults', 'bump_vault_ttl', 'cancel_batch_payroll', 'cancel_recovery', 'cancel_stream', 'cancel_vault', 'cancel_vault_with_signature', 'claim_admin', 'claim_escrow_funds', 'claim_expired_dispute', 'claim_merkle_payroll', 'claim_payroll_escrow', 'claim_reward', 'claim_shareholder_dividends', 'clear_revenue_splits', 'clear_swap', 'commit_bounty_claim', 'configure_cancellation_terms', 'configure_escrow', 'configure_gas_subsidy', 'configure_loyalty_tiers', 'configure_swap', 'configure_vault_limits', 'configure_vault_loyalty_schedule', 'configure_vault_rate_limit', 'configure_yield_strategy', 'create_basket_vault', 'create_bounty', 'create_elastic_metered_vault', 'create_merkle_payroll', 'create_metered_vault', 'create_milestone_escrow', 'create_milestone_project', 'create_payroll_escrow', 'create_revenue_pool', 'create_sponsored_vault', 'create_stream', 'create_vault', 'create_vault_delegated', 'create_vault_from_plan', 'create_vault_trial_setup_fee', 'create_vault_with_grace_period', 'create_vault_with_limits', 'create_vault_with_recovery', 'create_vault_with_setup_fee', 'create_vault_with_signature', 'create_vault_with_swap', 'create_vault_with_trial', 'deactivate_plan', 'deploy_idle_capital', 'deposit_gas_subsidy', 'deposit_to_pool', 'dispute_milestone_escrow', 'emergency_unwind_yield', 'execute_param_update', 'execute_payroll_proposal', 'execute_vault_recovery', 'get_admin', 'get_basket_vault', 'get_bounty', 'get_escrow', 'get_gas_subsidy_pool', 'get_loyalty_stake', 'get_loyalty_tiers', 'get_merchant_vaults_batch', 'get_merkle_payroll', 'get_metered_elasticity', 'get_metered_vault', 'get_milestone_dispute_bond', 'get_milestone_escrow', 'get_milestone_project', 'get_pause_state', 'get_payroll_escrow', 'get_payroll_proposal', 'get_plan', 'get_protocol_fee', 'get_queued_param', 'get_revenue_pool', 'get_revenue_splits', 'get_reward_admin', 'get_reward_root', 'get_subscriber_badge', 'get_subscriber_bitmap_chunk', 'get_user_nonce', 'get_vault', 'get_vault_rate_limit', 'get_vault_recovery', 'get_vaults_batch', 'get_yield_strategy', 'initiate_vault_recovery', 'is_merkle_leaf_claimed', 'is_paused', 'is_reward_claimed', 'is_subscriber_active', 'mark_subscription_default', 'merchant_cancel_vault', 'mutual_escrow_settlement', 'pause', 'pause_vault', 'propose_admin', 'propose_batch_disburse', 'propose_batch_disburse_multisig', 'prune_vault', 'pull_basket_funds', 'pull_funds', 'pull_metered_funds', 'queue_param_update', 'raise_dispute', 'reclaim_expired_bounty', 'reclaim_merkle_payroll', 'reclaim_paused_vault', 'reclaim_unclaimed_payroll', 'record_failed_pull', 'redeem_yield_principal', 'refund_subscriber', 'register_plan', 'request_milestone_changes', 'resolve_dispute', 'resolve_dispute_with_ruling', 'resolve_pull_dispute', 'resume_vault', 'reveal_bounty_claim', 'revoke_swap_router', 'set_admin', 'set_protocol_fee', 'set_revenue_splits', 'set_reward_root', 'set_subscriber_tier', 'stake_loyalty_tokens', 'submit_milestone_deliverable', 'unpause', 'unstake_loyalty_tokens', 'update_vault', 'update_vault_terms', 'upgrade', 'withdraw_from_stream', 'withdraw_gas_subsidy'] as const;
 
-export const ORBIT_CONTRACT_STRUCT_NAMES = ['VaultData', 'PaymentSplit', 'BatchPullResult', 'PlanData', 'MeteredVaultData', 'BadgeData'] as const;
+export const ORBIT_CONTRACT_STRUCT_NAMES = ['BadgeData', 'BasketVaultData', 'BatchPullResult', 'CompetitiveBounty', 'DelegatedVaultAuth', 'DelegatedVaultAuthorization', 'DisputeBondRecord', 'ElasticityData', 'EscrowHold', 'GasSubsidyPool', 'LoyaltyDiscountTier', 'LoyaltyStake', 'LoyaltyTier', 'MerklePayrollData', 'MeteredVaultData', 'MilestoneEscrow', 'MilestoneInput', 'MilestoneProject', 'MilestoneStage', 'PauseState', 'PaymentSplit', 'PayrollEscrow', 'PayrollProposal', 'PlanData', 'ProtocolFeeConfig', 'RevenuePool', 'RevenuePoolState', 'RevenueSplit', 'SignerSignature', 'TimelockEntry', 'VaultData', 'VaultRateLimit', 'VaultRecoveryRequest', 'YieldStrategyConfig'] as const;
 
-export interface VaultData {
-  token: string;
-  amount_per_interval: bigint;
+export interface BadgeData {
+  active: boolean;
+  expiration_timestamp: bigint;
+  subscriber_id: number;
+  tier: number;
+}
+
+export interface BadgeDataInput {
+  active: boolean;
+  expiration_timestamp: Numeric;
+  subscriber_id: number;
+  tier: number;
+}
+
+const BADGEDATA_ENCODERS: StructFieldEncoders<BadgeDataInput> = {
+  active: (value: any) => boolToScVal(value),
+  expiration_timestamp: (value: any) => u64ToScVal(value),
+  subscriber_id: (value: any) => u32ToScVal(value),
+  tier: (value: any) => u32ToScVal(value),
+};
+
+const BADGEDATA_DECODERS: StructFieldDecoders<BadgeData> = {
+  active: decodeBool,
+  expiration_timestamp: decodeU64,
+  subscriber_id: decodeU32,
+  tier: decodeU32,
+};
+
+export const encodeBadgeData = (value: BadgeDataInput): xdr.ScVal => encodeStruct(BADGEDATA_ENCODERS, value);
+export const decodeBadgeData = (value: xdr.ScVal | unknown): BadgeData => decodeStruct(BADGEDATA_DECODERS, value);
+
+export interface BasketVaultData {
+  amounts_per_interval: bigint[];
   interval_seconds: bigint;
   last_pull_timestamp: bigint;
-  grace_period_seconds: bigint;
-  payment_status: number;
+  tokens: string[];
 }
 
-export interface VaultDataInput {
-  token: string;
-  amount_per_interval: Numeric;
+export interface BasketVaultDataInput {
+  amounts_per_interval: Numeric[];
   interval_seconds: Numeric;
   last_pull_timestamp: Numeric;
-  grace_period_seconds: Numeric;
-  payment_status: number;
+  tokens: string[];
 }
 
-const VAULTDATA_ENCODERS: StructFieldEncoders<VaultDataInput> = {
-  token: (value: any) => addressToScVal(value),
-  amount_per_interval: (value: any) => i128ToScVal(value),
+const BASKETVAULTDATA_ENCODERS: StructFieldEncoders<BasketVaultDataInput> = {
+  amounts_per_interval: (value: any) => vecToScVal(value.map((item: any) => i128ToScVal(item))),
   interval_seconds: (value: any) => u64ToScVal(value),
   last_pull_timestamp: (value: any) => u64ToScVal(value),
-  grace_period_seconds: (value: any) => u64ToScVal(value),
-  payment_status: (value: any) => u32ToScVal(value),
+  tokens: (value: any) => vecToScVal(value.map((item: any) => addressToScVal(item))),
 };
 
-const VAULTDATA_DECODERS: StructFieldDecoders<VaultData> = {
-  token: decodeAddress,
-  amount_per_interval: decodeI128,
+const BASKETVAULTDATA_DECODERS: StructFieldDecoders<BasketVaultData> = {
+  amounts_per_interval: decodeVec<any>(decodeI128),
   interval_seconds: decodeU64,
   last_pull_timestamp: decodeU64,
-  grace_period_seconds: decodeU64,
-  payment_status: decodeU32,
+  tokens: decodeVec<any>(decodeAddress),
 };
 
-export const encodeVaultData = (value: VaultDataInput): xdr.ScVal => encodeStruct(VAULTDATA_ENCODERS, value);
-export const decodeVaultData = (value: xdr.ScVal | unknown): VaultData => decodeStruct(VAULTDATA_DECODERS, value);
+export const encodeBasketVaultData = (value: BasketVaultDataInput): xdr.ScVal => encodeStruct(BASKETVAULTDATA_ENCODERS, value);
+export const decodeBasketVaultData = (value: xdr.ScVal | unknown): BasketVaultData => decodeStruct(BASKETVAULTDATA_DECODERS, value);
+
+export interface BatchPullResult {
+  amount: bigint;
+  subscriber: string;
+  success: boolean;
+}
+
+export interface BatchPullResultInput {
+  amount: Numeric;
+  subscriber: string;
+  success: boolean;
+}
+
+const BATCHPULLRESULT_ENCODERS: StructFieldEncoders<BatchPullResultInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  subscriber: (value: any) => addressToScVal(value),
+  success: (value: any) => boolToScVal(value),
+};
+
+const BATCHPULLRESULT_DECODERS: StructFieldDecoders<BatchPullResult> = {
+  amount: decodeI128,
+  subscriber: decodeAddress,
+  success: decodeBool,
+};
+
+export const encodeBatchPullResult = (value: BatchPullResultInput): xdr.ScVal => encodeStruct(BATCHPULLRESULT_ENCODERS, value);
+export const decodeBatchPullResult = (value: xdr.ScVal | unknown): BatchPullResult => decodeStruct(BATCHPULLRESULT_DECODERS, value);
+
+export interface CompetitiveBounty {
+  amount: bigint;
+  cancelled: boolean;
+  claimed_by: string | null;
+  creator: string;
+  expires_at_ledger: number;
+  proof_hash: Uint8Array;
+  token: string;
+}
+
+export interface CompetitiveBountyInput {
+  amount: Numeric;
+  cancelled: boolean;
+  claimed_by: string | null;
+  creator: string;
+  expires_at_ledger: number;
+  proof_hash: Uint8Array;
+  token: string;
+}
+
+const COMPETITIVEBOUNTY_ENCODERS: StructFieldEncoders<CompetitiveBountyInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  cancelled: (value: any) => boolToScVal(value),
+  claimed_by: (value: any) => optionToScVal(value, (some: any) => addressToScVal(some)),
+  creator: (value: any) => addressToScVal(value),
+  expires_at_ledger: (value: any) => u32ToScVal(value),
+  proof_hash: (value: any) => bytesToScVal(value, 32),
+  token: (value: any) => addressToScVal(value),
+};
+
+const COMPETITIVEBOUNTY_DECODERS: StructFieldDecoders<CompetitiveBounty> = {
+  amount: decodeI128,
+  cancelled: decodeBool,
+  claimed_by: decodeOption(decodeAddress),
+  creator: decodeAddress,
+  expires_at_ledger: decodeU32,
+  proof_hash: decodeBytes,
+  token: decodeAddress,
+};
+
+export const encodeCompetitiveBounty = (value: CompetitiveBountyInput): xdr.ScVal => encodeStruct(COMPETITIVEBOUNTY_ENCODERS, value);
+export const decodeCompetitiveBounty = (value: xdr.ScVal | unknown): CompetitiveBounty => decodeStruct(COMPETITIVEBOUNTY_DECODERS, value);
+
+export interface DelegatedVaultAuth {
+  amount: bigint;
+  expiry_ledger: number;
+  interval_ledgers: number;
+  merchant: string;
+  nonce: bigint;
+  signature: Uint8Array;
+  token: string;
+  user: string;
+}
+
+export interface DelegatedVaultAuthInput {
+  amount: Numeric;
+  expiry_ledger: number;
+  interval_ledgers: number;
+  merchant: string;
+  nonce: Numeric;
+  signature: Uint8Array;
+  token: string;
+  user: string;
+}
+
+const DELEGATEDVAULTAUTH_ENCODERS: StructFieldEncoders<DelegatedVaultAuthInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  expiry_ledger: (value: any) => u32ToScVal(value),
+  interval_ledgers: (value: any) => u32ToScVal(value),
+  merchant: (value: any) => addressToScVal(value),
+  nonce: (value: any) => u64ToScVal(value),
+  signature: (value: any) => bytesToScVal(value, 64),
+  token: (value: any) => addressToScVal(value),
+  user: (value: any) => addressToScVal(value),
+};
+
+const DELEGATEDVAULTAUTH_DECODERS: StructFieldDecoders<DelegatedVaultAuth> = {
+  amount: decodeI128,
+  expiry_ledger: decodeU32,
+  interval_ledgers: decodeU32,
+  merchant: decodeAddress,
+  nonce: decodeU64,
+  signature: decodeBytes,
+  token: decodeAddress,
+  user: decodeAddress,
+};
+
+export const encodeDelegatedVaultAuth = (value: DelegatedVaultAuthInput): xdr.ScVal => encodeStruct(DELEGATEDVAULTAUTH_ENCODERS, value);
+export const decodeDelegatedVaultAuth = (value: xdr.ScVal | unknown): DelegatedVaultAuth => decodeStruct(DELEGATEDVAULTAUTH_DECODERS, value);
+
+export interface DelegatedVaultAuthorization {
+  amount: bigint;
+  expiry_ledger: number;
+  interval_ledgers: number;
+  merchant: string;
+  nonce: bigint;
+  token: string;
+  user: string;
+}
+
+export interface DelegatedVaultAuthorizationInput {
+  amount: Numeric;
+  expiry_ledger: number;
+  interval_ledgers: number;
+  merchant: string;
+  nonce: Numeric;
+  token: string;
+  user: string;
+}
+
+const DELEGATEDVAULTAUTHORIZATION_ENCODERS: StructFieldEncoders<DelegatedVaultAuthorizationInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  expiry_ledger: (value: any) => u32ToScVal(value),
+  interval_ledgers: (value: any) => u32ToScVal(value),
+  merchant: (value: any) => addressToScVal(value),
+  nonce: (value: any) => u64ToScVal(value),
+  token: (value: any) => addressToScVal(value),
+  user: (value: any) => addressToScVal(value),
+};
+
+const DELEGATEDVAULTAUTHORIZATION_DECODERS: StructFieldDecoders<DelegatedVaultAuthorization> = {
+  amount: decodeI128,
+  expiry_ledger: decodeU32,
+  interval_ledgers: decodeU32,
+  merchant: decodeAddress,
+  nonce: decodeU64,
+  token: decodeAddress,
+  user: decodeAddress,
+};
+
+export const encodeDelegatedVaultAuthorization = (value: DelegatedVaultAuthorizationInput): xdr.ScVal => encodeStruct(DELEGATEDVAULTAUTHORIZATION_ENCODERS, value);
+export const decodeDelegatedVaultAuthorization = (value: xdr.ScVal | unknown): DelegatedVaultAuthorization => decodeStruct(DELEGATEDVAULTAUTHORIZATION_DECODERS, value);
+
+export interface DisputeBondRecord {
+  amount: bigint;
+  claimant: string;
+}
+
+export interface DisputeBondRecordInput {
+  amount: Numeric;
+  claimant: string;
+}
+
+const DISPUTEBONDRECORD_ENCODERS: StructFieldEncoders<DisputeBondRecordInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  claimant: (value: any) => addressToScVal(value),
+};
+
+const DISPUTEBONDRECORD_DECODERS: StructFieldDecoders<DisputeBondRecord> = {
+  amount: decodeI128,
+  claimant: decodeAddress,
+};
+
+export const encodeDisputeBondRecord = (value: DisputeBondRecordInput): xdr.ScVal => encodeStruct(DISPUTEBONDRECORD_ENCODERS, value);
+export const decodeDisputeBondRecord = (value: xdr.ScVal | unknown): DisputeBondRecord => decodeStruct(DISPUTEBONDRECORD_DECODERS, value);
+
+export interface ElasticityData {
+  carried_overdraft: bigint;
+  epoch_overdraft: bigint;
+  overdraft_percentage: number;
+}
+
+export interface ElasticityDataInput {
+  carried_overdraft: Numeric;
+  epoch_overdraft: Numeric;
+  overdraft_percentage: number;
+}
+
+const ELASTICITYDATA_ENCODERS: StructFieldEncoders<ElasticityDataInput> = {
+  carried_overdraft: (value: any) => i128ToScVal(value),
+  epoch_overdraft: (value: any) => i128ToScVal(value),
+  overdraft_percentage: (value: any) => u32ToScVal(value),
+};
+
+const ELASTICITYDATA_DECODERS: StructFieldDecoders<ElasticityData> = {
+  carried_overdraft: decodeI128,
+  epoch_overdraft: decodeI128,
+  overdraft_percentage: decodeU32,
+};
+
+export const encodeElasticityData = (value: ElasticityDataInput): xdr.ScVal => encodeStruct(ELASTICITYDATA_ENCODERS, value);
+export const decodeElasticityData = (value: xdr.ScVal | unknown): ElasticityData => decodeStruct(ELASTICITYDATA_DECODERS, value);
+
+export interface EscrowHold {
+  amount: bigint;
+  arbitrator: string;
+  dispute_started_ledger: number;
+  dispute_timeout_ledgers: number;
+  disputed: boolean;
+  merchant: string;
+  release_at: bigint;
+  token: string;
+  user: string;
+}
+
+export interface EscrowHoldInput {
+  amount: Numeric;
+  arbitrator: string;
+  dispute_started_ledger: number;
+  dispute_timeout_ledgers: number;
+  disputed: boolean;
+  merchant: string;
+  release_at: Numeric;
+  token: string;
+  user: string;
+}
+
+const ESCROWHOLD_ENCODERS: StructFieldEncoders<EscrowHoldInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  arbitrator: (value: any) => addressToScVal(value),
+  dispute_started_ledger: (value: any) => u32ToScVal(value),
+  dispute_timeout_ledgers: (value: any) => u32ToScVal(value),
+  disputed: (value: any) => boolToScVal(value),
+  merchant: (value: any) => addressToScVal(value),
+  release_at: (value: any) => u64ToScVal(value),
+  token: (value: any) => addressToScVal(value),
+  user: (value: any) => addressToScVal(value),
+};
+
+const ESCROWHOLD_DECODERS: StructFieldDecoders<EscrowHold> = {
+  amount: decodeI128,
+  arbitrator: decodeAddress,
+  dispute_started_ledger: decodeU32,
+  dispute_timeout_ledgers: decodeU32,
+  disputed: decodeBool,
+  merchant: decodeAddress,
+  release_at: decodeU64,
+  token: decodeAddress,
+  user: decodeAddress,
+};
+
+export const encodeEscrowHold = (value: EscrowHoldInput): xdr.ScVal => encodeStruct(ESCROWHOLD_ENCODERS, value);
+export const decodeEscrowHold = (value: xdr.ScVal | unknown): EscrowHold => decodeStruct(ESCROWHOLD_DECODERS, value);
+
+export interface GasSubsidyPool {
+  balance: bigint;
+  locked: boolean;
+  max_subsidy_per_handshake: bigint;
+  native_token: string;
+  next_nonce: bigint;
+  sponsor: string;
+}
+
+export interface GasSubsidyPoolInput {
+  balance: Numeric;
+  locked: boolean;
+  max_subsidy_per_handshake: Numeric;
+  native_token: string;
+  next_nonce: Numeric;
+  sponsor: string;
+}
+
+const GASSUBSIDYPOOL_ENCODERS: StructFieldEncoders<GasSubsidyPoolInput> = {
+  balance: (value: any) => i128ToScVal(value),
+  locked: (value: any) => boolToScVal(value),
+  max_subsidy_per_handshake: (value: any) => i128ToScVal(value),
+  native_token: (value: any) => addressToScVal(value),
+  next_nonce: (value: any) => u64ToScVal(value),
+  sponsor: (value: any) => addressToScVal(value),
+};
+
+const GASSUBSIDYPOOL_DECODERS: StructFieldDecoders<GasSubsidyPool> = {
+  balance: decodeI128,
+  locked: decodeBool,
+  max_subsidy_per_handshake: decodeI128,
+  native_token: decodeAddress,
+  next_nonce: decodeU64,
+  sponsor: decodeAddress,
+};
+
+export const encodeGasSubsidyPool = (value: GasSubsidyPoolInput): xdr.ScVal => encodeStruct(GASSUBSIDYPOOL_ENCODERS, value);
+export const decodeGasSubsidyPool = (value: xdr.ScVal | unknown): GasSubsidyPool => decodeStruct(GASSUBSIDYPOOL_DECODERS, value);
+
+export interface LoyaltyDiscountTier {
+  cycle_count: number;
+  discount_bps: number;
+}
+
+export interface LoyaltyDiscountTierInput {
+  cycle_count: number;
+  discount_bps: number;
+}
+
+const LOYALTYDISCOUNTTIER_ENCODERS: StructFieldEncoders<LoyaltyDiscountTierInput> = {
+  cycle_count: (value: any) => u32ToScVal(value),
+  discount_bps: (value: any) => u32ToScVal(value),
+};
+
+const LOYALTYDISCOUNTTIER_DECODERS: StructFieldDecoders<LoyaltyDiscountTier> = {
+  cycle_count: decodeU32,
+  discount_bps: decodeU32,
+};
+
+export const encodeLoyaltyDiscountTier = (value: LoyaltyDiscountTierInput): xdr.ScVal => encodeStruct(LOYALTYDISCOUNTTIER_ENCODERS, value);
+export const decodeLoyaltyDiscountTier = (value: xdr.ScVal | unknown): LoyaltyDiscountTier => decodeStruct(LOYALTYDISCOUNTTIER_DECODERS, value);
+
+export interface LoyaltyStake {
+  amount: bigint;
+  lock_until: bigint;
+  token: string;
+}
+
+export interface LoyaltyStakeInput {
+  amount: Numeric;
+  lock_until: Numeric;
+  token: string;
+}
+
+const LOYALTYSTAKE_ENCODERS: StructFieldEncoders<LoyaltyStakeInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  lock_until: (value: any) => u64ToScVal(value),
+  token: (value: any) => addressToScVal(value),
+};
+
+const LOYALTYSTAKE_DECODERS: StructFieldDecoders<LoyaltyStake> = {
+  amount: decodeI128,
+  lock_until: decodeU64,
+  token: decodeAddress,
+};
+
+export const encodeLoyaltyStake = (value: LoyaltyStakeInput): xdr.ScVal => encodeStruct(LOYALTYSTAKE_ENCODERS, value);
+export const decodeLoyaltyStake = (value: xdr.ScVal | unknown): LoyaltyStake => decodeStruct(LOYALTYSTAKE_DECODERS, value);
+
+export interface LoyaltyTier {
+  discount_bps: number;
+  min_lock_amount: bigint;
+}
+
+export interface LoyaltyTierInput {
+  discount_bps: number;
+  min_lock_amount: Numeric;
+}
+
+const LOYALTYTIER_ENCODERS: StructFieldEncoders<LoyaltyTierInput> = {
+  discount_bps: (value: any) => u32ToScVal(value),
+  min_lock_amount: (value: any) => i128ToScVal(value),
+};
+
+const LOYALTYTIER_DECODERS: StructFieldDecoders<LoyaltyTier> = {
+  discount_bps: decodeU32,
+  min_lock_amount: decodeI128,
+};
+
+export const encodeLoyaltyTier = (value: LoyaltyTierInput): xdr.ScVal => encodeStruct(LOYALTYTIER_ENCODERS, value);
+export const decodeLoyaltyTier = (value: xdr.ScVal | unknown): LoyaltyTier => decodeStruct(LOYALTYTIER_DECODERS, value);
+
+export interface MerklePayrollData {
+  claimed_amount: bigint;
+  expiration_timestamp: bigint;
+  merkle_root: Uint8Array;
+  sender: string;
+  token: string;
+  total_deposited: bigint;
+}
+
+export interface MerklePayrollDataInput {
+  claimed_amount: Numeric;
+  expiration_timestamp: Numeric;
+  merkle_root: Uint8Array;
+  sender: string;
+  token: string;
+  total_deposited: Numeric;
+}
+
+const MERKLEPAYROLLDATA_ENCODERS: StructFieldEncoders<MerklePayrollDataInput> = {
+  claimed_amount: (value: any) => i128ToScVal(value),
+  expiration_timestamp: (value: any) => u64ToScVal(value),
+  merkle_root: (value: any) => bytesToScVal(value, 32),
+  sender: (value: any) => addressToScVal(value),
+  token: (value: any) => addressToScVal(value),
+  total_deposited: (value: any) => i128ToScVal(value),
+};
+
+const MERKLEPAYROLLDATA_DECODERS: StructFieldDecoders<MerklePayrollData> = {
+  claimed_amount: decodeI128,
+  expiration_timestamp: decodeU64,
+  merkle_root: decodeBytes,
+  sender: decodeAddress,
+  token: decodeAddress,
+  total_deposited: decodeI128,
+};
+
+export const encodeMerklePayrollData = (value: MerklePayrollDataInput): xdr.ScVal => encodeStruct(MERKLEPAYROLLDATA_ENCODERS, value);
+export const decodeMerklePayrollData = (value: xdr.ScVal | unknown): MerklePayrollData => decodeStruct(MERKLEPAYROLLDATA_DECODERS, value);
+
+export interface MeteredVaultData {
+  current_epoch_start: bigint;
+  epoch_spent: bigint;
+  interval_seconds: bigint;
+  max_amount_per_interval: bigint;
+  token: string;
+}
+
+export interface MeteredVaultDataInput {
+  current_epoch_start: Numeric;
+  epoch_spent: Numeric;
+  interval_seconds: Numeric;
+  max_amount_per_interval: Numeric;
+  token: string;
+}
+
+const METEREDVAULTDATA_ENCODERS: StructFieldEncoders<MeteredVaultDataInput> = {
+  current_epoch_start: (value: any) => u64ToScVal(value),
+  epoch_spent: (value: any) => i128ToScVal(value),
+  interval_seconds: (value: any) => u64ToScVal(value),
+  max_amount_per_interval: (value: any) => i128ToScVal(value),
+  token: (value: any) => addressToScVal(value),
+};
+
+const METEREDVAULTDATA_DECODERS: StructFieldDecoders<MeteredVaultData> = {
+  current_epoch_start: decodeU64,
+  epoch_spent: decodeI128,
+  interval_seconds: decodeU64,
+  max_amount_per_interval: decodeI128,
+  token: decodeAddress,
+};
+
+export const encodeMeteredVaultData = (value: MeteredVaultDataInput): xdr.ScVal => encodeStruct(METEREDVAULTDATA_ENCODERS, value);
+export const decodeMeteredVaultData = (value: xdr.ScVal | unknown): MeteredVaultData => decodeStruct(METEREDVAULTDATA_DECODERS, value);
+
+export interface MilestoneEscrow {
+  arbiter: string;
+  contractor: string;
+  employer: string;
+  id: bigint;
+  milestone_amounts: bigint[];
+  released: boolean[];
+  released_amount: bigint;
+  status: unknown;
+  token: string;
+  total_amount: bigint;
+}
+
+export interface MilestoneEscrowInput {
+  arbiter: string;
+  contractor: string;
+  employer: string;
+  id: Numeric;
+  milestone_amounts: Numeric[];
+  released: boolean[];
+  released_amount: Numeric;
+  status: xdr.ScVal;
+  token: string;
+  total_amount: Numeric;
+}
+
+const MILESTONEESCROW_ENCODERS: StructFieldEncoders<MilestoneEscrowInput> = {
+  arbiter: (value: any) => addressToScVal(value),
+  contractor: (value: any) => addressToScVal(value),
+  employer: (value: any) => addressToScVal(value),
+  id: (value: any) => u64ToScVal(value),
+  milestone_amounts: (value: any) => vecToScVal(value.map((item: any) => i128ToScVal(item))),
+  released: (value: any) => vecToScVal(value.map((item: any) => boolToScVal(item))),
+  released_amount: (value: any) => i128ToScVal(value),
+  status: (value: any) => value,
+  token: (value: any) => addressToScVal(value),
+  total_amount: (value: any) => i128ToScVal(value),
+};
+
+const MILESTONEESCROW_DECODERS: StructFieldDecoders<MilestoneEscrow> = {
+  arbiter: decodeAddress,
+  contractor: decodeAddress,
+  employer: decodeAddress,
+  id: decodeU64,
+  milestone_amounts: decodeVec<any>(decodeI128),
+  released: decodeVec<any>(decodeBool),
+  released_amount: decodeI128,
+  status: (value: any) => value,
+  token: decodeAddress,
+  total_amount: decodeI128,
+};
+
+export const encodeMilestoneEscrow = (value: MilestoneEscrowInput): xdr.ScVal => encodeStruct(MILESTONEESCROW_ENCODERS, value);
+export const decodeMilestoneEscrow = (value: xdr.ScVal | unknown): MilestoneEscrow => decodeStruct(MILESTONEESCROW_DECODERS, value);
+
+export interface MilestoneInput {
+  amount: bigint;
+  deliverable_url: string;
+  due_timestamp: bigint;
+  title: string;
+}
+
+export interface MilestoneInputInput {
+  amount: Numeric;
+  deliverable_url: string;
+  due_timestamp: Numeric;
+  title: string;
+}
+
+const MILESTONEINPUT_ENCODERS: StructFieldEncoders<MilestoneInputInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  deliverable_url: (value: any) => stringToScVal(value),
+  due_timestamp: (value: any) => u64ToScVal(value),
+  title: (value: any) => stringToScVal(value),
+};
+
+const MILESTONEINPUT_DECODERS: StructFieldDecoders<MilestoneInput> = {
+  amount: decodeI128,
+  deliverable_url: decodeString,
+  due_timestamp: decodeU64,
+  title: decodeString,
+};
+
+export const encodeMilestoneInput = (value: MilestoneInputInput): xdr.ScVal => encodeStruct(MILESTONEINPUT_ENCODERS, value);
+export const decodeMilestoneInput = (value: xdr.ScVal | unknown): MilestoneInput => decodeStruct(MILESTONEINPUT_DECODERS, value);
+
+export interface MilestoneProject {
+  contractor: string;
+  escrowed: bigint;
+  id: bigint;
+  merchant: string;
+  released_amount: bigint;
+  stages: MilestoneStage[];
+  token: string;
+}
+
+export interface MilestoneProjectInput {
+  contractor: string;
+  escrowed: Numeric;
+  id: Numeric;
+  merchant: string;
+  released_amount: Numeric;
+  stages: MilestoneStageInput[];
+  token: string;
+}
+
+const MILESTONEPROJECT_ENCODERS: StructFieldEncoders<MilestoneProjectInput> = {
+  contractor: (value: any) => addressToScVal(value),
+  escrowed: (value: any) => i128ToScVal(value),
+  id: (value: any) => u64ToScVal(value),
+  merchant: (value: any) => addressToScVal(value),
+  released_amount: (value: any) => i128ToScVal(value),
+  stages: (value: any) => vecToScVal(value.map((item: any) => encodeMilestoneStage(item))),
+  token: (value: any) => addressToScVal(value),
+};
+
+const MILESTONEPROJECT_DECODERS: StructFieldDecoders<MilestoneProject> = {
+  contractor: decodeAddress,
+  escrowed: decodeI128,
+  id: decodeU64,
+  merchant: decodeAddress,
+  released_amount: decodeI128,
+  stages: decodeVec<any>((item: any) => decodeMilestoneStage(item as xdr.ScVal)),
+  token: decodeAddress,
+};
+
+export const encodeMilestoneProject = (value: MilestoneProjectInput): xdr.ScVal => encodeStruct(MILESTONEPROJECT_ENCODERS, value);
+export const decodeMilestoneProject = (value: xdr.ScVal | unknown): MilestoneProject => decodeStruct(MILESTONEPROJECT_DECODERS, value);
+
+export interface MilestoneStage {
+  amount: bigint;
+  deliverable_url: string;
+  due_timestamp: bigint;
+  proof_url: string;
+  released: boolean;
+  review_feedback: string;
+  submitted: boolean;
+  title: string;
+}
+
+export interface MilestoneStageInput {
+  amount: Numeric;
+  deliverable_url: string;
+  due_timestamp: Numeric;
+  proof_url: string;
+  released: boolean;
+  review_feedback: string;
+  submitted: boolean;
+  title: string;
+}
+
+const MILESTONESTAGE_ENCODERS: StructFieldEncoders<MilestoneStageInput> = {
+  amount: (value: any) => i128ToScVal(value),
+  deliverable_url: (value: any) => stringToScVal(value),
+  due_timestamp: (value: any) => u64ToScVal(value),
+  proof_url: (value: any) => stringToScVal(value),
+  released: (value: any) => boolToScVal(value),
+  review_feedback: (value: any) => stringToScVal(value),
+  submitted: (value: any) => boolToScVal(value),
+  title: (value: any) => stringToScVal(value),
+};
+
+const MILESTONESTAGE_DECODERS: StructFieldDecoders<MilestoneStage> = {
+  amount: decodeI128,
+  deliverable_url: decodeString,
+  due_timestamp: decodeU64,
+  proof_url: decodeString,
+  released: decodeBool,
+  review_feedback: decodeString,
+  submitted: decodeBool,
+  title: decodeString,
+};
+
+export const encodeMilestoneStage = (value: MilestoneStageInput): xdr.ScVal => encodeStruct(MILESTONESTAGE_ENCODERS, value);
+export const decodeMilestoneStage = (value: xdr.ScVal | unknown): MilestoneStage => decodeStruct(MILESTONESTAGE_DECODERS, value);
+
+export interface PauseState {
+  paused: boolean;
+  paused_at: bigint;
+}
+
+export interface PauseStateInput {
+  paused: boolean;
+  paused_at: Numeric;
+}
+
+const PAUSESTATE_ENCODERS: StructFieldEncoders<PauseStateInput> = {
+  paused: (value: any) => boolToScVal(value),
+  paused_at: (value: any) => u64ToScVal(value),
+};
+
+const PAUSESTATE_DECODERS: StructFieldDecoders<PauseState> = {
+  paused: decodeBool,
+  paused_at: decodeU64,
+};
+
+export const encodePauseState = (value: PauseStateInput): xdr.ScVal => encodeStruct(PAUSESTATE_ENCODERS, value);
+export const decodePauseState = (value: xdr.ScVal | unknown): PauseState => decodeStruct(PAUSESTATE_DECODERS, value);
 
 export interface PaymentSplit {
-  recipient: string;
   amount: bigint;
+  recipient: string;
   token: string;
 }
 
 export interface PaymentSplitInput {
-  recipient: string;
   amount: Numeric;
+  recipient: string;
   token: string;
 }
 
 const PAYMENTSPLIT_ENCODERS: StructFieldEncoders<PaymentSplitInput> = {
-  recipient: (value: any) => addressToScVal(value),
   amount: (value: any) => i128ToScVal(value),
+  recipient: (value: any) => addressToScVal(value),
   token: (value: any) => addressToScVal(value),
 };
 
 const PAYMENTSPLIT_DECODERS: StructFieldDecoders<PaymentSplit> = {
-  recipient: decodeAddress,
   amount: decodeI128,
+  recipient: decodeAddress,
   token: decodeAddress,
 };
 
 export const encodePaymentSplit = (value: PaymentSplitInput): xdr.ScVal => encodeStruct(PAYMENTSPLIT_ENCODERS, value);
 export const decodePaymentSplit = (value: xdr.ScVal | unknown): PaymentSplit => decodeStruct(PAYMENTSPLIT_DECODERS, value);
 
-export interface BatchPullResult {
-  subscriber: string;
-  success: boolean;
-  amount: bigint;
+export interface PayrollEscrow {
+  claimed_amount: bigint;
+  expiration_timestamp: bigint;
+  id: bigint;
+  recipient: string;
+  reclaimed: boolean;
+  sender: string;
+  token: string;
+  total_deposited: bigint;
 }
 
-export interface BatchPullResultInput {
-  subscriber: string;
-  success: boolean;
-  amount: Numeric;
+export interface PayrollEscrowInput {
+  claimed_amount: Numeric;
+  expiration_timestamp: Numeric;
+  id: Numeric;
+  recipient: string;
+  reclaimed: boolean;
+  sender: string;
+  token: string;
+  total_deposited: Numeric;
 }
 
-const BATCHPULLRESULT_ENCODERS: StructFieldEncoders<BatchPullResultInput> = {
-  subscriber: (value: any) => addressToScVal(value),
-  success: (value: any) => boolToScVal(value),
-  amount: (value: any) => i128ToScVal(value),
+const PAYROLLESCROW_ENCODERS: StructFieldEncoders<PayrollEscrowInput> = {
+  claimed_amount: (value: any) => i128ToScVal(value),
+  expiration_timestamp: (value: any) => u64ToScVal(value),
+  id: (value: any) => u64ToScVal(value),
+  recipient: (value: any) => addressToScVal(value),
+  reclaimed: (value: any) => boolToScVal(value),
+  sender: (value: any) => addressToScVal(value),
+  token: (value: any) => addressToScVal(value),
+  total_deposited: (value: any) => i128ToScVal(value),
 };
 
-const BATCHPULLRESULT_DECODERS: StructFieldDecoders<BatchPullResult> = {
-  subscriber: decodeAddress,
-  success: decodeBool,
-  amount: decodeI128,
+const PAYROLLESCROW_DECODERS: StructFieldDecoders<PayrollEscrow> = {
+  claimed_amount: decodeI128,
+  expiration_timestamp: decodeU64,
+  id: decodeU64,
+  recipient: decodeAddress,
+  reclaimed: decodeBool,
+  sender: decodeAddress,
+  token: decodeAddress,
+  total_deposited: decodeI128,
 };
 
-export const encodeBatchPullResult = (value: BatchPullResultInput): xdr.ScVal => encodeStruct(BATCHPULLRESULT_ENCODERS, value);
-export const decodeBatchPullResult = (value: xdr.ScVal | unknown): BatchPullResult => decodeStruct(BATCHPULLRESULT_DECODERS, value);
+export const encodePayrollEscrow = (value: PayrollEscrowInput): xdr.ScVal => encodeStruct(PAYROLLESCROW_ENCODERS, value);
+export const decodePayrollEscrow = (value: xdr.ScVal | unknown): PayrollEscrow => decodeStruct(PAYROLLESCROW_DECODERS, value);
+
+export interface PayrollProposal {
+  approvals: string[];
+  approvers: string[];
+  executed: boolean;
+  id: bigint;
+  required_approvals: number;
+  sender: string;
+  splits: PaymentSplit[];
+  token: string;
+}
+
+export interface PayrollProposalInput {
+  approvals: string[];
+  approvers: string[];
+  executed: boolean;
+  id: Numeric;
+  required_approvals: number;
+  sender: string;
+  splits: PaymentSplitInput[];
+  token: string;
+}
+
+const PAYROLLPROPOSAL_ENCODERS: StructFieldEncoders<PayrollProposalInput> = {
+  approvals: (value: any) => vecToScVal(value.map((item: any) => addressToScVal(item))),
+  approvers: (value: any) => vecToScVal(value.map((item: any) => addressToScVal(item))),
+  executed: (value: any) => boolToScVal(value),
+  id: (value: any) => u64ToScVal(value),
+  required_approvals: (value: any) => u32ToScVal(value),
+  sender: (value: any) => addressToScVal(value),
+  splits: (value: any) => vecToScVal(value.map((item: any) => encodePaymentSplit(item))),
+  token: (value: any) => addressToScVal(value),
+};
+
+const PAYROLLPROPOSAL_DECODERS: StructFieldDecoders<PayrollProposal> = {
+  approvals: decodeVec<any>(decodeAddress),
+  approvers: decodeVec<any>(decodeAddress),
+  executed: decodeBool,
+  id: decodeU64,
+  required_approvals: decodeU32,
+  sender: decodeAddress,
+  splits: decodeVec<any>((item: any) => decodePaymentSplit(item as xdr.ScVal)),
+  token: decodeAddress,
+};
+
+export const encodePayrollProposal = (value: PayrollProposalInput): xdr.ScVal => encodeStruct(PAYROLLPROPOSAL_ENCODERS, value);
+export const decodePayrollProposal = (value: xdr.ScVal | unknown): PayrollProposal => decodeStruct(PAYROLLPROPOSAL_DECODERS, value);
 
 export interface PlanData {
-  merchant: string;
-  token: string;
   amount_per_interval: bigint;
   interval_seconds: bigint;
-  name: string;
   is_active: boolean;
+  merchant: string;
+  name: string;
+  token: string;
 }
 
 export interface PlanDataInput {
-  merchant: string;
-  token: string;
   amount_per_interval: Numeric;
   interval_seconds: Numeric;
-  name: string;
   is_active: boolean;
+  merchant: string;
+  name: string;
+  token: string;
 }
 
 const PLANDATA_ENCODERS: StructFieldEncoders<PlanDataInput> = {
-  merchant: (value: any) => addressToScVal(value),
-  token: (value: any) => addressToScVal(value),
   amount_per_interval: (value: any) => i128ToScVal(value),
   interval_seconds: (value: any) => u64ToScVal(value),
-  name: (value: any) => stringToScVal(value),
   is_active: (value: any) => boolToScVal(value),
+  merchant: (value: any) => addressToScVal(value),
+  name: (value: any) => stringToScVal(value),
+  token: (value: any) => addressToScVal(value),
 };
 
 const PLANDATA_DECODERS: StructFieldDecoders<PlanData> = {
-  merchant: decodeAddress,
-  token: decodeAddress,
   amount_per_interval: decodeI128,
   interval_seconds: decodeU64,
-  name: decodeString,
   is_active: decodeBool,
+  merchant: decodeAddress,
+  name: decodeString,
+  token: decodeAddress,
 };
 
 export const encodePlanData = (value: PlanDataInput): xdr.ScVal => encodeStruct(PLANDATA_ENCODERS, value);
 export const decodePlanData = (value: xdr.ScVal | unknown): PlanData => decodeStruct(PLANDATA_DECODERS, value);
 
-export interface MeteredVaultData {
-  token: string;
-  max_amount_per_interval: bigint;
-  interval_seconds: bigint;
-  current_epoch_start: bigint;
-  epoch_spent: bigint;
+export interface ProtocolFeeConfig {
+  fee_bps: number;
+  treasury: string;
 }
 
-export interface MeteredVaultDataInput {
-  token: string;
-  max_amount_per_interval: Numeric;
-  interval_seconds: Numeric;
-  current_epoch_start: Numeric;
-  epoch_spent: Numeric;
+export interface ProtocolFeeConfigInput {
+  fee_bps: number;
+  treasury: string;
 }
 
-const METEREDVAULTDATA_ENCODERS: StructFieldEncoders<MeteredVaultDataInput> = {
+const PROTOCOLFEECONFIG_ENCODERS: StructFieldEncoders<ProtocolFeeConfigInput> = {
+  fee_bps: (value: any) => u32ToScVal(value),
+  treasury: (value: any) => addressToScVal(value),
+};
+
+const PROTOCOLFEECONFIG_DECODERS: StructFieldDecoders<ProtocolFeeConfig> = {
+  fee_bps: decodeU32,
+  treasury: decodeAddress,
+};
+
+export const encodeProtocolFeeConfig = (value: ProtocolFeeConfigInput): xdr.ScVal => encodeStruct(PROTOCOLFEECONFIG_ENCODERS, value);
+export const decodeProtocolFeeConfig = (value: xdr.ScVal | unknown): ProtocolFeeConfig => decodeStruct(PROTOCOLFEECONFIG_DECODERS, value);
+
+export interface RevenuePool {
+  shareholders: [string, number][];
+  total_shares: number;
+  undistributed_balance: bigint;
+}
+
+export interface RevenuePoolInput {
+  shareholders: [string, number][];
+  total_shares: number;
+  undistributed_balance: Numeric;
+}
+
+const REVENUEPOOL_ENCODERS: StructFieldEncoders<RevenuePoolInput> = {
+  shareholders: (value: any) => vecToScVal(value.map((item: any) => vecToScVal([addressToScVal(item[0]), u32ToScVal(item[1])]))),
+  total_shares: (value: any) => u32ToScVal(value),
+  undistributed_balance: (value: any) => i128ToScVal(value),
+};
+
+const REVENUEPOOL_DECODERS: StructFieldDecoders<RevenuePool> = {
+  shareholders: decodeVec<any>(decodeTuple(decodeAddress, decodeU32)),
+  total_shares: decodeU32,
+  undistributed_balance: decodeI128,
+};
+
+export const encodeRevenuePool = (value: RevenuePoolInput): xdr.ScVal => encodeStruct(REVENUEPOOL_ENCODERS, value);
+export const decodeRevenuePool = (value: xdr.ScVal | unknown): RevenuePool => decodeStruct(REVENUEPOOL_DECODERS, value);
+
+export interface RevenuePoolState {
+  acc_per_share: bigint;
+  owner: string;
+  pool: RevenuePool;
+  scaled_remainder: bigint;
+  token: string;
+}
+
+export interface RevenuePoolStateInput {
+  acc_per_share: Numeric;
+  owner: string;
+  pool: RevenuePoolInput;
+  scaled_remainder: Numeric;
+  token: string;
+}
+
+const REVENUEPOOLSTATE_ENCODERS: StructFieldEncoders<RevenuePoolStateInput> = {
+  acc_per_share: (value: any) => i128ToScVal(value),
+  owner: (value: any) => addressToScVal(value),
+  pool: (value: any) => encodeRevenuePool(value),
+  scaled_remainder: (value: any) => i128ToScVal(value),
   token: (value: any) => addressToScVal(value),
-  max_amount_per_interval: (value: any) => i128ToScVal(value),
-  interval_seconds: (value: any) => u64ToScVal(value),
-  current_epoch_start: (value: any) => u64ToScVal(value),
-  epoch_spent: (value: any) => i128ToScVal(value),
 };
 
-const METEREDVAULTDATA_DECODERS: StructFieldDecoders<MeteredVaultData> = {
+const REVENUEPOOLSTATE_DECODERS: StructFieldDecoders<RevenuePoolState> = {
+  acc_per_share: decodeI128,
+  owner: decodeAddress,
+  pool: (value: any) => decodeRevenuePool(value as xdr.ScVal),
+  scaled_remainder: decodeI128,
   token: decodeAddress,
-  max_amount_per_interval: decodeI128,
-  interval_seconds: decodeU64,
-  current_epoch_start: decodeU64,
-  epoch_spent: decodeI128,
 };
 
-export const encodeMeteredVaultData = (value: MeteredVaultDataInput): xdr.ScVal => encodeStruct(METEREDVAULTDATA_ENCODERS, value);
-export const decodeMeteredVaultData = (value: xdr.ScVal | unknown): MeteredVaultData => decodeStruct(METEREDVAULTDATA_DECODERS, value);
+export const encodeRevenuePoolState = (value: RevenuePoolStateInput): xdr.ScVal => encodeStruct(REVENUEPOOLSTATE_ENCODERS, value);
+export const decodeRevenuePoolState = (value: xdr.ScVal | unknown): RevenuePoolState => decodeStruct(REVENUEPOOLSTATE_DECODERS, value);
 
-export interface BadgeData {
-  active: boolean;
-  tier: number;
-  expiration_timestamp: bigint;
-  subscriber_id: number;
+export interface RevenueSplit {
+  bps: number;
+  recipient: string;
 }
 
-export interface BadgeDataInput {
-  active: boolean;
-  tier: number;
-  expiration_timestamp: Numeric;
-  subscriber_id: number;
+export interface RevenueSplitInput {
+  bps: number;
+  recipient: string;
 }
 
-const BADGEDATA_ENCODERS: StructFieldEncoders<BadgeDataInput> = {
-  active: (value: any) => boolToScVal(value),
-  tier: (value: any) => u32ToScVal(value),
-  expiration_timestamp: (value: any) => u64ToScVal(value),
-  subscriber_id: (value: any) => u32ToScVal(value),
+const REVENUESPLIT_ENCODERS: StructFieldEncoders<RevenueSplitInput> = {
+  bps: (value: any) => u32ToScVal(value),
+  recipient: (value: any) => addressToScVal(value),
 };
 
-const BADGEDATA_DECODERS: StructFieldDecoders<BadgeData> = {
-  active: decodeBool,
-  tier: decodeU32,
-  expiration_timestamp: decodeU64,
-  subscriber_id: decodeU32,
+const REVENUESPLIT_DECODERS: StructFieldDecoders<RevenueSplit> = {
+  bps: decodeU32,
+  recipient: decodeAddress,
 };
 
-export const encodeBadgeData = (value: BadgeDataInput): xdr.ScVal => encodeStruct(BADGEDATA_ENCODERS, value);
-export const decodeBadgeData = (value: xdr.ScVal | unknown): BadgeData => decodeStruct(BADGEDATA_DECODERS, value);
+export const encodeRevenueSplit = (value: RevenueSplitInput): xdr.ScVal => encodeStruct(REVENUESPLIT_ENCODERS, value);
+export const decodeRevenueSplit = (value: xdr.ScVal | unknown): RevenueSplit => decodeStruct(REVENUESPLIT_DECODERS, value);
 
-export interface CreateVaultInput {
-  user: string;
-  merchant: string;
+export interface SignerSignature {
+  signature: Uint8Array;
+  signer: string;
+}
+
+export interface SignerSignatureInput {
+  signature: Uint8Array;
+  signer: string;
+}
+
+const SIGNERSIGNATURE_ENCODERS: StructFieldEncoders<SignerSignatureInput> = {
+  signature: (value: any) => bytesToScVal(value, 64),
+  signer: (value: any) => addressToScVal(value),
+};
+
+const SIGNERSIGNATURE_DECODERS: StructFieldDecoders<SignerSignature> = {
+  signature: decodeBytes,
+  signer: decodeAddress,
+};
+
+export const encodeSignerSignature = (value: SignerSignatureInput): xdr.ScVal => encodeStruct(SIGNERSIGNATURE_ENCODERS, value);
+export const decodeSignerSignature = (value: xdr.ScVal | unknown): SignerSignature => decodeStruct(SIGNERSIGNATURE_DECODERS, value);
+
+export interface TimelockEntry {
+  data: Uint8Array;
+  execute_after: bigint;
+  param_name: string;
+  queued_at: bigint;
+}
+
+export interface TimelockEntryInput {
+  data: Uint8Array;
+  execute_after: Numeric;
+  param_name: string;
+  queued_at: Numeric;
+}
+
+const TIMELOCKENTRY_ENCODERS: StructFieldEncoders<TimelockEntryInput> = {
+  data: (value: any) => bytesToScVal(value),
+  execute_after: (value: any) => u64ToScVal(value),
+  param_name: (value: any) => symbolToScVal(value),
+  queued_at: (value: any) => u64ToScVal(value),
+};
+
+const TIMELOCKENTRY_DECODERS: StructFieldDecoders<TimelockEntry> = {
+  data: decodeBytes,
+  execute_after: decodeU64,
+  param_name: decodeString,
+  queued_at: decodeU64,
+};
+
+export const encodeTimelockEntry = (value: TimelockEntryInput): xdr.ScVal => encodeStruct(TIMELOCKENTRY_ENCODERS, value);
+export const decodeTimelockEntry = (value: xdr.ScVal | unknown): TimelockEntry => decodeStruct(TIMELOCKENTRY_DECODERS, value);
+
+export interface VaultData {
+  amount_per_interval: bigint;
+  created_ledger: number;
+  early_cancellation_fee: bigint;
+  expiration_ledger: number;
+  grace_period_seconds: bigint;
+  initial_timestamp: bigint;
+  interval_seconds: bigint;
+  is_paused: boolean;
+  last_pull_timestamp: bigint;
+  lifetime_cap_amount: bigint;
+  loyalty_discount_schedule: LoyaltyDiscountTier[];
+  min_commitment_ledgers: bigint;
+  payment_status: number;
+  pull_sequence: bigint;
+  settled_cycle_count: number;
+  setup_fee: bigint;
   token: string;
-  amount_per_interval: Numeric;
-  interval_seconds: Numeric;
+  total_pulled_amount: bigint;
+  trial_end_timestamp: bigint;
 }
 
-export interface CreateVaultWithGracePeriodInput {
-  user: string;
-  merchant: string;
-  token: string;
+export interface VaultDataInput {
   amount_per_interval: Numeric;
-  interval_seconds: Numeric;
+  created_ledger: number;
+  early_cancellation_fee: Numeric;
+  expiration_ledger: number;
   grace_period_seconds: Numeric;
+  initial_timestamp: Numeric;
+  interval_seconds: Numeric;
+  is_paused: boolean;
+  last_pull_timestamp: Numeric;
+  lifetime_cap_amount: Numeric;
+  loyalty_discount_schedule: LoyaltyDiscountTierInput[];
+  min_commitment_ledgers: Numeric;
+  payment_status: number;
+  pull_sequence: Numeric;
+  settled_cycle_count: number;
+  setup_fee: Numeric;
+  token: string;
+  total_pulled_amount: Numeric;
+  trial_end_timestamp: Numeric;
 }
 
-export interface CreateVaultFromPlanInput {
-  user: string;
-  plan_id: string;
+const VAULTDATA_ENCODERS: StructFieldEncoders<VaultDataInput> = {
+  amount_per_interval: (value: any) => i128ToScVal(value),
+  created_ledger: (value: any) => u32ToScVal(value),
+  early_cancellation_fee: (value: any) => i128ToScVal(value),
+  expiration_ledger: (value: any) => u32ToScVal(value),
+  grace_period_seconds: (value: any) => u64ToScVal(value),
+  initial_timestamp: (value: any) => u64ToScVal(value),
+  interval_seconds: (value: any) => u64ToScVal(value),
+  is_paused: (value: any) => boolToScVal(value),
+  last_pull_timestamp: (value: any) => u64ToScVal(value),
+  lifetime_cap_amount: (value: any) => i128ToScVal(value),
+  loyalty_discount_schedule: (value: any) => vecToScVal(value.map((item: any) => encodeLoyaltyDiscountTier(item))),
+  min_commitment_ledgers: (value: any) => u64ToScVal(value),
+  payment_status: (value: any) => u32ToScVal(value),
+  pull_sequence: (value: any) => u64ToScVal(value),
+  settled_cycle_count: (value: any) => u32ToScVal(value),
+  setup_fee: (value: any) => i128ToScVal(value),
+  token: (value: any) => addressToScVal(value),
+  total_pulled_amount: (value: any) => i128ToScVal(value),
+  trial_end_timestamp: (value: any) => u64ToScVal(value),
+};
+
+const VAULTDATA_DECODERS: StructFieldDecoders<VaultData> = {
+  amount_per_interval: decodeI128,
+  created_ledger: decodeU32,
+  early_cancellation_fee: decodeI128,
+  expiration_ledger: decodeU32,
+  grace_period_seconds: decodeU64,
+  initial_timestamp: decodeU64,
+  interval_seconds: decodeU64,
+  is_paused: decodeBool,
+  last_pull_timestamp: decodeU64,
+  lifetime_cap_amount: decodeI128,
+  loyalty_discount_schedule: decodeVec<any>((item: any) => decodeLoyaltyDiscountTier(item as xdr.ScVal)),
+  min_commitment_ledgers: decodeU64,
+  payment_status: decodeU32,
+  pull_sequence: decodeU64,
+  settled_cycle_count: decodeU32,
+  setup_fee: decodeI128,
+  token: decodeAddress,
+  total_pulled_amount: decodeI128,
+  trial_end_timestamp: decodeU64,
+};
+
+export const encodeVaultData = (value: VaultDataInput): xdr.ScVal => encodeStruct(VAULTDATA_ENCODERS, value);
+export const decodeVaultData = (value: xdr.ScVal | unknown): VaultData => decodeStruct(VAULTDATA_DECODERS, value);
+
+export interface VaultRateLimit {
+  max_cumulative_amount: bigint;
+  window_duration_ledgers: number;
+  window_spent: bigint;
+  window_start_ledger: number;
 }
 
-export interface PullFundsInput {
-  user: string;
+export interface VaultRateLimitInput {
+  max_cumulative_amount: Numeric;
+  window_duration_ledgers: number;
+  window_spent: Numeric;
+  window_start_ledger: number;
+}
+
+const VAULTRATELIMIT_ENCODERS: StructFieldEncoders<VaultRateLimitInput> = {
+  max_cumulative_amount: (value: any) => i128ToScVal(value),
+  window_duration_ledgers: (value: any) => u32ToScVal(value),
+  window_spent: (value: any) => i128ToScVal(value),
+  window_start_ledger: (value: any) => u32ToScVal(value),
+};
+
+const VAULTRATELIMIT_DECODERS: StructFieldDecoders<VaultRateLimit> = {
+  max_cumulative_amount: decodeI128,
+  window_duration_ledgers: decodeU32,
+  window_spent: decodeI128,
+  window_start_ledger: decodeU32,
+};
+
+export const encodeVaultRateLimit = (value: VaultRateLimitInput): xdr.ScVal => encodeStruct(VAULTRATELIMIT_ENCODERS, value);
+export const decodeVaultRateLimit = (value: xdr.ScVal | unknown): VaultRateLimit => decodeStruct(VAULTRATELIMIT_DECODERS, value);
+
+export interface VaultRecoveryRequest {
+  execute_after: bigint;
+  initiated_at: bigint;
+  recovery_address: string;
+  was_paused: boolean;
+}
+
+export interface VaultRecoveryRequestInput {
+  execute_after: Numeric;
+  initiated_at: Numeric;
+  recovery_address: string;
+  was_paused: boolean;
+}
+
+const VAULTRECOVERYREQUEST_ENCODERS: StructFieldEncoders<VaultRecoveryRequestInput> = {
+  execute_after: (value: any) => u64ToScVal(value),
+  initiated_at: (value: any) => u64ToScVal(value),
+  recovery_address: (value: any) => addressToScVal(value),
+  was_paused: (value: any) => boolToScVal(value),
+};
+
+const VAULTRECOVERYREQUEST_DECODERS: StructFieldDecoders<VaultRecoveryRequest> = {
+  execute_after: decodeU64,
+  initiated_at: decodeU64,
+  recovery_address: decodeAddress,
+  was_paused: decodeBool,
+};
+
+export const encodeVaultRecoveryRequest = (value: VaultRecoveryRequestInput): xdr.ScVal => encodeStruct(VAULTRECOVERYREQUEST_ENCODERS, value);
+export const decodeVaultRecoveryRequest = (value: xdr.ScVal | unknown): VaultRecoveryRequest => decodeStruct(VAULTRECOVERYREQUEST_DECODERS, value);
+
+export interface YieldStrategyConfig {
+  liquidity_buffer: bigint;
+  token: string;
+  total_deployed: bigint;
+  yield_pool: string | null;
+}
+
+export interface YieldStrategyConfigInput {
+  liquidity_buffer: Numeric;
+  token: string;
+  total_deployed: Numeric;
+  yield_pool: string | null;
+}
+
+const YIELDSTRATEGYCONFIG_ENCODERS: StructFieldEncoders<YieldStrategyConfigInput> = {
+  liquidity_buffer: (value: any) => i128ToScVal(value),
+  token: (value: any) => addressToScVal(value),
+  total_deployed: (value: any) => i128ToScVal(value),
+  yield_pool: (value: any) => optionToScVal(value, (some: any) => addressToScVal(some)),
+};
+
+const YIELDSTRATEGYCONFIG_DECODERS: StructFieldDecoders<YieldStrategyConfig> = {
+  liquidity_buffer: decodeI128,
+  token: decodeAddress,
+  total_deployed: decodeI128,
+  yield_pool: decodeOption(decodeAddress),
+};
+
+export const encodeYieldStrategyConfig = (value: YieldStrategyConfigInput): xdr.ScVal => encodeStruct(YIELDSTRATEGYCONFIG_ENCODERS, value);
+export const decodeYieldStrategyConfig = (value: xdr.ScVal | unknown): YieldStrategyConfig => decodeStruct(YIELDSTRATEGYCONFIG_DECODERS, value);
+
+export interface ApproveAndReleaseMilestoneInput {
   merchant: string;
+  project_id: Numeric;
+  stage_index: number;
 }
 
-export interface BatchPullFundsInput {
-  merchant: string;
-  subscribers: string[];
+export interface ApproveMilestoneInput {
+  employer: string;
+  escrow_id: Numeric;
+  milestone_index: number;
 }
 
-export interface CancelVaultInput {
-  user: string;
-  merchant: string;
+export interface ApprovePayrollProposalInput {
+  approver: string;
+  proposal_id: Numeric;
 }
 
-export interface MerchantCancelVaultInput {
+export interface ApproveSwapRouterInput {
   merchant: string;
-  user: string;
+  router: string;
+}
+
+export interface BatchCreateVaultsDelegatedInput {
+  authorizations: DelegatedVaultAuthInput[];
 }
 
 export interface BatchDisburseInput {
@@ -261,35 +1261,219 @@ export interface BatchDisburseInput {
   splits: PaymentSplitInput[];
 }
 
-export interface ProposeBatchDisburseInput {
+export interface BatchDisburseDelegatedInput {
   sender: string;
   token: string;
+  nonce: Numeric;
+  deadline_ledger: number;
+  signature: Uint8Array;
+  public_key: Uint8Array;
   splits: PaymentSplitInput[];
-  required_approvals: number;
-  approvers: string[];
 }
 
-export interface ApprovePayrollProposalInput {
-  approver: string;
-  proposal_id: Numeric;
+export interface BatchDisburseMultisigInput {
+  batch_id: Numeric;
+  signatures: SignerSignatureInput[];
 }
 
-export interface ExecutePayrollProposalInput {
-  proposal_id: Numeric;
-}
-
-export interface RegisterPlanInput {
+export interface BatchPauseVaultsInput {
   merchant: string;
-  plan_id: string;
+  subscribers: string[];
+}
+
+export interface BatchPullFundsInput {
+  merchant: string;
+  subscribers: string[];
+}
+
+export interface BatchRenewVaultsInput {
+  user: string;
+  merchants: string[];
+  extension_ledgers: Numeric;
+}
+
+export interface BatchUnpauseVaultsInput {
+  merchant: string;
+  subscribers: string[];
+}
+
+export interface BumpVaultTtlInput {
+  user: string;
+  merchant: string;
+}
+
+export interface CancelBatchPayrollInput {
+  sender: string;
+  batch_id: Numeric;
+}
+
+export interface CancelRecoveryInput {
+  user: string;
+  merchant: string;
+}
+
+export interface CancelStreamInput {
+  stream_id: Numeric;
+}
+
+export interface CancelVaultInput {
+  user: string;
+  merchant: string;
+}
+
+export interface CancelVaultWithSignatureInput {
+  user: string;
+  merchant: string;
+  deadline: Numeric;
+  signature: Uint8Array;
+}
+
+export interface ClaimAdminInput {
+  new_admin: string;
+}
+
+export interface ClaimEscrowFundsInput {
+  merchant: string;
+  pull_id: Numeric;
+}
+
+export interface ClaimExpiredDisputeInput {
+  escrow_id: Numeric;
+  caller: string;
+}
+
+export interface ClaimMerklePayrollInput {
+  claim_id: Numeric;
+  recipient: string;
+  amount: Numeric;
+  proof: Uint8Array[];
+}
+
+export interface ClaimPayrollEscrowInput {
+  recipient: string;
+  payroll_id: Numeric;
+  amount: Numeric;
+}
+
+export interface ClaimRewardInput {
+  claimant: string;
+  amount: Numeric;
+  proof: Uint8Array[];
+}
+
+export interface ClaimShareholderDividendsInput {
+  shareholder: string;
+  pool_id: Numeric;
+}
+
+export interface ClearRevenueSplitsInput {
+  merchant: string;
+}
+
+export interface ClearSwapInput {
+  user: string;
+  merchant: string;
+}
+
+export interface CommitBountyClaimInput {
+  claimant: string;
+  bounty_id: Numeric;
+  commitment_hash: Uint8Array;
+}
+
+export interface ConfigureCancellationTermsInput {
+  user: string;
+  merchant: string;
+  min_commitment_ledgers: Numeric;
+  early_cancellation_fee: Numeric;
+}
+
+export interface ConfigureEscrowInput {
+  user: string;
+  merchant: string;
+  arbitrator: string;
+  escrow_window_seconds: Numeric;
+  dispute_timeout_ledgers: number;
+}
+
+export interface ConfigureGasSubsidyInput {
+  merchant: string;
+  native_token: string;
+  sponsor: string;
+  max_subsidy_per_handshake: Numeric;
+}
+
+export interface ConfigureLoyaltyTiersInput {
+  merchant: string;
+  tiers: LoyaltyTierInput[];
+}
+
+export interface ConfigureSwapInput {
+  user: string;
+  merchant: string;
+  payment_token: string;
+  router: string;
+  max_input_amount: Numeric;
+}
+
+export interface ConfigureVaultLimitsInput {
+  user: string;
+  merchant: string;
+  expiration_ledger: number;
+  lifetime_cap_amount: Numeric;
+}
+
+export interface ConfigureVaultLoyaltyScheduleInput {
+  user: string;
+  merchant: string;
+  tiers: LoyaltyDiscountTierInput[];
+}
+
+export interface ConfigureVaultRateLimitInput {
+  user: string;
+  merchant: string;
+  window_duration_ledgers: number;
+  max_cumulative_amount: Numeric;
+}
+
+export interface ConfigureYieldStrategyInput {
+  admin: string;
+  yield_pool: string;
   token: string;
-  amount_per_interval: Numeric;
-  interval_seconds: Numeric;
-  name: string;
+  liquidity_buffer: Numeric;
 }
 
-export interface DeactivatePlanInput {
+export interface CreateBasketVaultInput {
+  user: string;
   merchant: string;
-  plan_id: string;
+  tokens: string[];
+  amounts: Numeric[];
+  interval_seconds: Numeric;
+}
+
+export interface CreateBountyInput {
+  creator: string;
+  token: string;
+  amount: Numeric;
+  proof_hash: Uint8Array;
+  expires_at_ledger: number;
+}
+
+export interface CreateElasticMeteredVaultInput {
+  user: string;
+  merchant: string;
+  token: string;
+  max_amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  overdraft_percentage: number;
+}
+
+export interface CreateMerklePayrollInput {
+  sender: string;
+  token: string;
+  merkle_root: Uint8Array;
+  total_amount: Numeric;
+  duration_seconds: Numeric;
 }
 
 export interface CreateMeteredVaultInput {
@@ -300,40 +1484,45 @@ export interface CreateMeteredVaultInput {
   interval_seconds: Numeric;
 }
 
-export interface PullMeteredFundsInput {
-  user: string;
-  merchant: string;
-  amount: Numeric;
-}
-
-export interface PauseVaultInput {
-  user: string;
-  merchant: string;
-}
-
-export interface ResumeVaultInput {
-  user: string;
-  merchant: string;
-}
-
-export interface UpdateVaultTermsInput {
-  user: string;
-  merchant: string;
-  new_amount: Numeric;
-  new_interval_seconds: Numeric;
-}
-
-export interface RefundSubscriberInput {
-  merchant: string;
-  user: string;
+export interface CreateMilestoneEscrowInput {
+  employer: string;
+  contractor: string;
+  arbiter: string;
   token: string;
-  refund_amount: Numeric;
+  total_amount: Numeric;
+  milestone_amounts: Numeric[];
 }
 
-export interface SetSubscriberTierInput {
+export interface CreateMilestoneProjectInput {
+  merchant: string;
+  contractor: string;
+  token: string;
+  input_stages: MilestoneInputInput[];
+}
+
+export interface CreatePayrollEscrowInput {
+  sender: string;
+  recipient: string;
+  token: string;
+  amount: Numeric;
+  expiration_timestamp: Numeric;
+}
+
+export interface CreateRevenuePoolInput {
+  owner: string;
+  pool_id: Numeric;
+  token: string;
+  shareholders: [string, number][];
+}
+
+export interface CreateSponsoredVaultInput {
   user: string;
   merchant: string;
-  tier: number;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  subsidy_amount: Numeric;
+  nonce: Numeric;
 }
 
 export interface CreateStreamInput {
@@ -345,16 +1534,183 @@ export interface CreateStreamInput {
   stop_time: Numeric;
 }
 
-export interface WithdrawFromStreamInput {
-  stream_id: Numeric;
+export interface CreateVaultInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+}
+
+export interface CreateVaultDelegatedInput {
+  authorization: DelegatedVaultAuthorizationInput;
+  signature: Uint8Array;
+}
+
+export interface CreateVaultFromPlanInput {
+  user: string;
+  plan_id: string;
+}
+
+export interface CreateVaultTrialSetupFeeInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  trial_duration_seconds: Numeric;
+  setup_fee: Numeric;
+}
+
+export interface CreateVaultWithGracePeriodInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  grace_period_seconds: Numeric;
+}
+
+export interface CreateVaultWithLimitsInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  expiration_ledger: number;
+  lifetime_cap_amount: Numeric;
+}
+
+export interface CreateVaultWithRecoveryInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  recovery_address: string;
+}
+
+export interface CreateVaultWithSetupFeeInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  setup_fee: Numeric;
+}
+
+export interface CreateVaultWithSignatureInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  deadline: Numeric;
+  signature: Uint8Array;
+}
+
+export interface CreateVaultWithSwapInput {
+  user: string;
+  merchant: string;
+  payment_token: string;
+  settlement_token: string;
+  router: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  max_input_amount: Numeric;
+  payment_allowance: Numeric;
+  allowance_live_until_ledger: number;
+}
+
+export interface CreateVaultWithTrialInput {
+  user: string;
+  merchant: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  trial_duration_seconds: Numeric;
+}
+
+export interface DeactivatePlanInput {
+  merchant: string;
+  plan_id: string;
+}
+
+export interface DeployIdleCapitalInput {
+  token: string;
+}
+
+export interface DepositGasSubsidyInput {
+  merchant: string;
   amount: Numeric;
 }
 
-export interface CancelStreamInput {
-  stream_id: Numeric;
+export interface DepositToPoolInput {
+  sender: string;
+  pool_id: Numeric;
+  token: string;
+  amount: Numeric;
 }
 
-export interface GetVaultInput {
+export interface DisputeMilestoneEscrowInput {
+  caller: string;
+  escrow_id: Numeric;
+}
+
+export interface EmergencyUnwindYieldInput {
+  admin: string;
+}
+
+export interface ExecuteParamUpdateInput {
+  admin: string;
+  param_name: string;
+}
+
+export interface ExecutePayrollProposalInput {
+  proposal_id: Numeric;
+}
+
+export interface ExecuteVaultRecoveryInput {
+  recovery_address: string;
+  user: string;
+  merchant: string;
+}
+
+export interface GetBasketVaultInput {
+  user: string;
+  merchant: string;
+}
+
+export interface GetBountyInput {
+  bounty_id: Numeric;
+}
+
+export interface GetEscrowInput {
+  pull_id: Numeric;
+}
+
+export interface GetGasSubsidyPoolInput {
+  merchant: string;
+}
+
+export interface GetLoyaltyStakeInput {
+  user: string;
+}
+
+export interface GetLoyaltyTiersInput {
+  merchant: string;
+}
+
+export interface GetMerchantVaultsBatchInput {
+  merchant: string;
+  users: string[];
+}
+
+export interface GetMerklePayrollInput {
+  claim_id: Numeric;
+}
+
+export interface GetMeteredElasticityInput {
   user: string;
   merchant: string;
 }
@@ -364,9 +1720,90 @@ export interface GetMeteredVaultInput {
   merchant: string;
 }
 
+export interface GetMilestoneDisputeBondInput {
+  escrow_id: Numeric;
+}
+
+export interface GetMilestoneEscrowInput {
+  escrow_id: Numeric;
+}
+
+export interface GetMilestoneProjectInput {
+  project_id: Numeric;
+}
+
+export interface GetPayrollEscrowInput {
+  payroll_id: Numeric;
+}
+
+export interface GetPayrollProposalInput {
+  proposal_id: Numeric;
+}
+
+export interface GetPlanInput {
+  plan_id: string;
+}
+
+export interface GetQueuedParamInput {
+  param_name: string;
+}
+
+export interface GetRevenuePoolInput {
+  pool_id: Numeric;
+}
+
+export interface GetRevenueSplitsInput {
+  merchant: string;
+}
+
 export interface GetSubscriberBadgeInput {
   user: string;
   merchant: string;
+}
+
+export interface GetSubscriberBitmapChunkInput {
+  merchant: string;
+  chunk_index: number;
+}
+
+export interface GetUserNonceInput {
+  user: string;
+}
+
+export interface GetVaultInput {
+  user: string;
+  merchant: string;
+}
+
+export interface GetVaultRateLimitInput {
+  user: string;
+  merchant: string;
+}
+
+export interface GetVaultRecoveryInput {
+  user: string;
+  merchant: string;
+}
+
+export interface GetVaultsBatchInput {
+  user: string;
+  merchants: string[];
+}
+
+export interface InitiateVaultRecoveryInput {
+  recovery_address: string;
+  user: string;
+  merchant: string;
+}
+
+export interface IsMerkleLeafClaimedInput {
+  claim_id: Numeric;
+  recipient: string;
+  amount: Numeric;
+}
+
+export interface IsRewardClaimedInput {
+  claimant: string;
 }
 
 export interface IsSubscriberActiveInput {
@@ -374,8 +1811,253 @@ export interface IsSubscriberActiveInput {
   merchant: string;
 }
 
-export interface GetPlanInput {
+export interface MarkSubscriptionDefaultInput {
+  user: string;
+  merchant: string;
+}
+
+export interface MerchantCancelVaultInput {
+  merchant: string;
+  user: string;
+}
+
+export interface MutualEscrowSettlementInput {
+  escrow_id: Numeric;
+  employer_split: Numeric;
+  contractor_split: Numeric;
+}
+
+export interface PauseInput {
+  caller: string;
+}
+
+export interface PauseVaultInput {
+  user: string;
+  merchant: string;
+}
+
+export interface ProposeAdminInput {
+  current_admin: string;
+  new_admin: string;
+}
+
+export interface ProposeBatchDisburseInput {
+  sender: string;
+  token: string;
+  splits: PaymentSplitInput[];
+  required_approvals: number;
+  approvers: string[];
+}
+
+export interface ProposeBatchDisburseMultisigInput {
+  sender: string;
+  token: string;
+  splits: PaymentSplitInput[];
+  required_approvals: number;
+  approvers: string[];
+  expiration_ledger: number;
+}
+
+export interface PruneVaultInput {
+  user: string;
+  merchant: string;
+  caller: string;
+}
+
+export interface PullBasketFundsInput {
+  user: string;
+  merchant: string;
+}
+
+export interface PullFundsInput {
+  user: string;
+  merchant: string;
+}
+
+export interface PullMeteredFundsInput {
+  user: string;
+  merchant: string;
+  amount: Numeric;
+}
+
+export interface QueueParamUpdateInput {
+  admin: string;
+  param_name: string;
+  new_value: Uint8Array;
+}
+
+export interface RaiseDisputeInput {
+  user: string;
+  merchant: string;
+  pull_id: Numeric;
+}
+
+export interface ReclaimExpiredBountyInput {
+  bounty_id: Numeric;
+}
+
+export interface ReclaimMerklePayrollInput {
+  sender: string;
+  claim_id: Numeric;
+}
+
+export interface ReclaimPausedVaultInput {
+  user: string;
+  merchant: string;
+}
+
+export interface ReclaimUnclaimedPayrollInput {
+  sender: string;
+  payroll_id: Numeric;
+}
+
+export interface RecordFailedPullInput {
+  merchant: string;
+  user: string;
+}
+
+export interface RedeemYieldPrincipalInput {
+  token: string;
+  amount: Numeric;
+}
+
+export interface RefundSubscriberInput {
+  merchant: string;
+  user: string;
+  token: string;
+  refund_amount: Numeric;
+}
+
+export interface RegisterPlanInput {
+  merchant: string;
   plan_id: string;
+  token: string;
+  amount_per_interval: Numeric;
+  interval_seconds: Numeric;
+  name: string;
+}
+
+export interface RequestMilestoneChangesInput {
+  merchant: string;
+  project_id: Numeric;
+  stage_index: number;
+  feedback: string;
+}
+
+export interface ResolveDisputeInput {
+  arbiter: string;
+  escrow_id: Numeric;
+  employer_split: Numeric;
+  contractor_split: Numeric;
+}
+
+export interface ResolveDisputeWithRulingInput {
+  arbiter: string;
+  escrow_id: Numeric;
+  employer_split: Numeric;
+  contractor_split: Numeric;
+  frivolous: boolean;
+}
+
+export interface ResolvePullDisputeInput {
+  arbitrator: string;
+  pull_id: Numeric;
+  refund_percentage: number;
+}
+
+export interface ResumeVaultInput {
+  user: string;
+  merchant: string;
+}
+
+export interface RevealBountyClaimInput {
+  claimant: string;
+  bounty_id: Numeric;
+  proof: Uint8Array;
+  secret_salt: Uint8Array;
+}
+
+export interface RevokeSwapRouterInput {
+  merchant: string;
+  router: string;
+}
+
+export interface SetAdminInput {
+  caller: string;
+}
+
+export interface SetProtocolFeeInput {
+  caller: string;
+  fee_bps: number;
+  treasury: string;
+}
+
+export interface SetRevenueSplitsInput {
+  merchant: string;
+  splits: RevenueSplitInput[];
+}
+
+export interface SetRewardRootInput {
+  admin: string;
+  token: string;
+  root: Uint8Array;
+}
+
+export interface SetSubscriberTierInput {
+  user: string;
+  merchant: string;
+  tier: number;
+}
+
+export interface StakeLoyaltyTokensInput {
+  user: string;
+  token: string;
+  amount: Numeric;
+  lock_duration_seconds: Numeric;
+}
+
+export interface SubmitMilestoneDeliverableInput {
+  contractor: string;
+  project_id: Numeric;
+  stage_index: number;
+  proof_url: string;
+}
+
+export interface UnpauseInput {
+  caller: string;
+}
+
+export interface UnstakeLoyaltyTokensInput {
+  user: string;
+}
+
+export interface UpdateVaultInput {
+  user: string;
+  merchant: string;
+  new_amount: Numeric;
+  new_interval_ledgers: Numeric;
+}
+
+export interface UpdateVaultTermsInput {
+  user: string;
+  merchant: string;
+  new_amount: Numeric;
+  new_interval_seconds: Numeric;
+}
+
+export interface UpgradeInput {
+  caller: string;
+  new_wasm_hash: Uint8Array;
+}
+
+export interface WithdrawFromStreamInput {
+  stream_id: Numeric;
+  amount: Numeric;
+}
+
+export interface WithdrawGasSubsidyInput {
+  merchant: string;
+  amount: Numeric;
 }
 
 export interface OrbitContractInvokeOptions {
@@ -393,86 +2075,203 @@ export interface OrbitContractInvoker {
 export class OrbitContractClient {
   constructor(private readonly invoker: OrbitContractInvoker) {}
 
-  async createVault(input: CreateVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('create_vault', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds)], { readOnly: false, ...options });
+  async approveAndReleaseMilestone(input: ApproveAndReleaseMilestoneInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('approve_and_release_milestone', [addressToScVal(input.merchant), u64ToScVal(input.project_id), u32ToScVal(input.stage_index)], { readOnly: false, ...options });
   }
 
-  async createVaultWithGracePeriod(input: CreateVaultWithGracePeriodInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('create_vault_with_grace_period', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), u64ToScVal(input.grace_period_seconds)], { readOnly: false, ...options });
-  }
-
-  async createVaultFromPlan(input: CreateVaultFromPlanInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('create_vault_from_plan', [addressToScVal(input.user), stringToScVal(input.plan_id)], { readOnly: false, ...options });
-  }
-
-  async pullFunds(input: PullFundsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('pull_funds', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
-  }
-
-  async batchPullFunds(input: BatchPullFundsInput, options: OrbitContractInvokeOptions = {}): Promise<BatchPullResult[]> {
-    const retval = await this.invoker.invoke('batch_pull_funds', [addressToScVal(input.merchant), vecToScVal(input.subscribers.map((item) => addressToScVal(item)))], { readOnly: false, ...options });
-    return (decodeNative<any[]>(retval) ?? []).map((item) => decodeBatchPullResult(item));
-  }
-
-  async cancelVault(input: CancelVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('cancel_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
-  }
-
-  async merchantCancelVault(input: MerchantCancelVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('merchant_cancel_vault', [addressToScVal(input.merchant), addressToScVal(input.user)], { readOnly: false, ...options });
-  }
-
-  async batchDisburse(input: BatchDisburseInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('batch_disburse', [addressToScVal(input.sender), addressToScVal(input.token), vecToScVal(input.splits.map((item) => encodePaymentSplit(item)))], { readOnly: false, ...options });
-  }
-
-  async proposeBatchDisburse(input: ProposeBatchDisburseInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
-    const retval = await this.invoker.invoke('propose_batch_disburse', [addressToScVal(input.sender), addressToScVal(input.token), vecToScVal(input.splits.map((item) => encodePaymentSplit(item))), u32ToScVal(input.required_approvals), vecToScVal(input.approvers.map((item) => addressToScVal(item)))], { readOnly: false, ...options });
-    return decodeNative<any>(retval);
+  async approveMilestone(input: ApproveMilestoneInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('approve_milestone', [addressToScVal(input.employer), u64ToScVal(input.escrow_id), u32ToScVal(input.milestone_index)], { readOnly: false, ...options });
   }
 
   async approvePayrollProposal(input: ApprovePayrollProposalInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
     await this.invoker.invoke('approve_payroll_proposal', [addressToScVal(input.approver), u64ToScVal(input.proposal_id)], { readOnly: false, ...options });
   }
 
-  async executePayrollProposal(input: ExecutePayrollProposalInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('execute_payroll_proposal', [u64ToScVal(input.proposal_id)], { readOnly: false, ...options });
+  async approveSwapRouter(input: ApproveSwapRouterInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('approve_swap_router', [addressToScVal(input.merchant), addressToScVal(input.router)], { readOnly: false, ...options });
   }
 
-  async registerPlan(input: RegisterPlanInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('register_plan', [addressToScVal(input.merchant), stringToScVal(input.plan_id), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), stringToScVal(input.name)], { readOnly: false, ...options });
+  async batchCreateVaultsDelegated(input: BatchCreateVaultsDelegatedInput, options: OrbitContractInvokeOptions = {}): Promise<number> {
+    const retval = await this.invoker.invoke('batch_create_vaults_delegated', [vecToScVal(input.authorizations.map((item: any) => encodeDelegatedVaultAuth(item)))], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
   }
 
-  async deactivatePlan(input: DeactivatePlanInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('deactivate_plan', [addressToScVal(input.merchant), stringToScVal(input.plan_id)], { readOnly: false, ...options });
+  async batchDisburse(input: BatchDisburseInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('batch_disburse', [addressToScVal(input.sender), addressToScVal(input.token), vecToScVal(input.splits.map((item: any) => encodePaymentSplit(item)))], { readOnly: false, ...options });
+  }
+
+  async batchDisburseDelegated(input: BatchDisburseDelegatedInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('batch_disburse_delegated', [addressToScVal(input.sender), addressToScVal(input.token), u64ToScVal(input.nonce), u32ToScVal(input.deadline_ledger), bytesToScVal(input.signature), bytesToScVal(input.public_key), vecToScVal(input.splits.map((item: any) => encodePaymentSplit(item)))], { readOnly: false, ...options });
+  }
+
+  async batchDisburseMultisig(input: BatchDisburseMultisigInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('batch_disburse_multisig', [u64ToScVal(input.batch_id), vecToScVal(input.signatures.map((item: any) => encodeSignerSignature(item)))], { readOnly: false, ...options });
+  }
+
+  async batchPauseVaults(input: BatchPauseVaultsInput, options: OrbitContractInvokeOptions = {}): Promise<number> {
+    const retval = await this.invoker.invoke('batch_pause_vaults', [addressToScVal(input.merchant), vecToScVal(input.subscribers.map((item: any) => addressToScVal(item)))], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async batchPullFunds(input: BatchPullFundsInput, options: OrbitContractInvokeOptions = {}): Promise<BatchPullResult[]> {
+    const retval = await this.invoker.invoke('batch_pull_funds', [addressToScVal(input.merchant), vecToScVal(input.subscribers.map((item: any) => addressToScVal(item)))], { readOnly: false, ...options });
+    return (decodeNative<any[]>(retval) ?? []).map((item) => decodeBatchPullResult(item));
+  }
+
+  async batchRenewVaults(input: BatchRenewVaultsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('batch_renew_vaults', [addressToScVal(input.user), vecToScVal(input.merchants.map((item: any) => addressToScVal(item))), u64ToScVal(input.extension_ledgers)], { readOnly: false, ...options });
+  }
+
+  async batchUnpauseVaults(input: BatchUnpauseVaultsInput, options: OrbitContractInvokeOptions = {}): Promise<number> {
+    const retval = await this.invoker.invoke('batch_unpause_vaults', [addressToScVal(input.merchant), vecToScVal(input.subscribers.map((item: any) => addressToScVal(item)))], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async bumpVaultTtl(input: BumpVaultTtlInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('bump_vault_ttl', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async cancelBatchPayroll(input: CancelBatchPayrollInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('cancel_batch_payroll', [addressToScVal(input.sender), u64ToScVal(input.batch_id)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async cancelRecovery(input: CancelRecoveryInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('cancel_recovery', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async cancelStream(input: CancelStreamInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('cancel_stream', [u64ToScVal(input.stream_id)], { readOnly: false, ...options });
+  }
+
+  async cancelVault(input: CancelVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('cancel_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async cancelVaultWithSignature(input: CancelVaultWithSignatureInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('cancel_vault_with_signature', [addressToScVal(input.user), addressToScVal(input.merchant), u64ToScVal(input.deadline), bytesToScVal(input.signature, 64)], { readOnly: false, ...options });
+  }
+
+  async claimAdmin(input: ClaimAdminInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('claim_admin', [addressToScVal(input.new_admin)], { readOnly: false, ...options });
+  }
+
+  async claimEscrowFunds(input: ClaimEscrowFundsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('claim_escrow_funds', [addressToScVal(input.merchant), u64ToScVal(input.pull_id)], { readOnly: false, ...options });
+  }
+
+  async claimExpiredDispute(input: ClaimExpiredDisputeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('claim_expired_dispute', [u64ToScVal(input.escrow_id), addressToScVal(input.caller)], { readOnly: false, ...options });
+  }
+
+  async claimMerklePayroll(input: ClaimMerklePayrollInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('claim_merkle_payroll', [u64ToScVal(input.claim_id), addressToScVal(input.recipient), i128ToScVal(input.amount), vecToScVal(input.proof.map((item: any) => bytesToScVal(item, 32)))], { readOnly: false, ...options });
+  }
+
+  async claimPayrollEscrow(input: ClaimPayrollEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('claim_payroll_escrow', [addressToScVal(input.recipient), u64ToScVal(input.payroll_id), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  }
+
+  async claimReward(input: ClaimRewardInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('claim_reward', [addressToScVal(input.claimant), i128ToScVal(input.amount), vecToScVal(input.proof.map((item: any) => bytesToScVal(item, 32)))], { readOnly: false, ...options });
+  }
+
+  async claimShareholderDividends(input: ClaimShareholderDividendsInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('claim_shareholder_dividends', [addressToScVal(input.shareholder), u64ToScVal(input.pool_id)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async clearRevenueSplits(input: ClearRevenueSplitsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('clear_revenue_splits', [addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async clearSwap(input: ClearSwapInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('clear_swap', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async commitBountyClaim(input: CommitBountyClaimInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('commit_bounty_claim', [addressToScVal(input.claimant), u64ToScVal(input.bounty_id), bytesToScVal(input.commitment_hash, 32)], { readOnly: false, ...options });
+  }
+
+  async configureCancellationTerms(input: ConfigureCancellationTermsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_cancellation_terms', [addressToScVal(input.user), addressToScVal(input.merchant), u64ToScVal(input.min_commitment_ledgers), i128ToScVal(input.early_cancellation_fee)], { readOnly: false, ...options });
+  }
+
+  async configureEscrow(input: ConfigureEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_escrow', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.arbitrator), u64ToScVal(input.escrow_window_seconds), u32ToScVal(input.dispute_timeout_ledgers)], { readOnly: false, ...options });
+  }
+
+  async configureGasSubsidy(input: ConfigureGasSubsidyInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_gas_subsidy', [addressToScVal(input.merchant), addressToScVal(input.native_token), addressToScVal(input.sponsor), i128ToScVal(input.max_subsidy_per_handshake)], { readOnly: false, ...options });
+  }
+
+  async configureLoyaltyTiers(input: ConfigureLoyaltyTiersInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_loyalty_tiers', [addressToScVal(input.merchant), vecToScVal(input.tiers.map((item: any) => encodeLoyaltyTier(item)))], { readOnly: false, ...options });
+  }
+
+  async configureSwap(input: ConfigureSwapInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_swap', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.payment_token), addressToScVal(input.router), i128ToScVal(input.max_input_amount)], { readOnly: false, ...options });
+  }
+
+  async configureVaultLimits(input: ConfigureVaultLimitsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_vault_limits', [addressToScVal(input.user), addressToScVal(input.merchant), u32ToScVal(input.expiration_ledger), i128ToScVal(input.lifetime_cap_amount)], { readOnly: false, ...options });
+  }
+
+  async configureVaultLoyaltySchedule(input: ConfigureVaultLoyaltyScheduleInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_vault_loyalty_schedule', [addressToScVal(input.user), addressToScVal(input.merchant), vecToScVal(input.tiers.map((item: any) => encodeLoyaltyDiscountTier(item)))], { readOnly: false, ...options });
+  }
+
+  async configureVaultRateLimit(input: ConfigureVaultRateLimitInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_vault_rate_limit', [addressToScVal(input.user), addressToScVal(input.merchant), u32ToScVal(input.window_duration_ledgers), i128ToScVal(input.max_cumulative_amount)], { readOnly: false, ...options });
+  }
+
+  async configureYieldStrategy(input: ConfigureYieldStrategyInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('configure_yield_strategy', [addressToScVal(input.admin), addressToScVal(input.yield_pool), addressToScVal(input.token), i128ToScVal(input.liquidity_buffer)], { readOnly: false, ...options });
+  }
+
+  async createBasketVault(input: CreateBasketVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_basket_vault', [addressToScVal(input.user), addressToScVal(input.merchant), vecToScVal(input.tokens.map((item: any) => addressToScVal(item))), vecToScVal(input.amounts.map((item: any) => i128ToScVal(item))), u64ToScVal(input.interval_seconds)], { readOnly: false, ...options });
+  }
+
+  async createBounty(input: CreateBountyInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('create_bounty', [addressToScVal(input.creator), addressToScVal(input.token), i128ToScVal(input.amount), bytesToScVal(input.proof_hash, 32), u32ToScVal(input.expires_at_ledger)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async createElasticMeteredVault(input: CreateElasticMeteredVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_elastic_metered_vault', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.max_amount_per_interval), u64ToScVal(input.interval_seconds), u32ToScVal(input.overdraft_percentage)], { readOnly: false, ...options });
+  }
+
+  async createMerklePayroll(input: CreateMerklePayrollInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('create_merkle_payroll', [addressToScVal(input.sender), addressToScVal(input.token), bytesToScVal(input.merkle_root, 32), i128ToScVal(input.total_amount), u64ToScVal(input.duration_seconds)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
   }
 
   async createMeteredVault(input: CreateMeteredVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
     await this.invoker.invoke('create_metered_vault', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.max_amount_per_interval), u64ToScVal(input.interval_seconds)], { readOnly: false, ...options });
   }
 
-  async pullMeteredFunds(input: PullMeteredFundsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('pull_metered_funds', [addressToScVal(input.user), addressToScVal(input.merchant), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  async createMilestoneEscrow(input: CreateMilestoneEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('create_milestone_escrow', [addressToScVal(input.employer), addressToScVal(input.contractor), addressToScVal(input.arbiter), addressToScVal(input.token), i128ToScVal(input.total_amount), vecToScVal(input.milestone_amounts.map((item: any) => i128ToScVal(item)))], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
   }
 
-  async pauseVault(input: PauseVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('pause_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  async createMilestoneProject(input: CreateMilestoneProjectInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('create_milestone_project', [addressToScVal(input.merchant), addressToScVal(input.contractor), addressToScVal(input.token), vecToScVal(input.input_stages.map((item: any) => encodeMilestoneInput(item)))], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
   }
 
-  async resumeVault(input: ResumeVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('resume_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  async createPayrollEscrow(input: CreatePayrollEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('create_payroll_escrow', [addressToScVal(input.sender), addressToScVal(input.recipient), addressToScVal(input.token), i128ToScVal(input.amount), u64ToScVal(input.expiration_timestamp)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
   }
 
-  async updateVaultTerms(input: UpdateVaultTermsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('update_vault_terms', [addressToScVal(input.user), addressToScVal(input.merchant), i128ToScVal(input.new_amount), u64ToScVal(input.new_interval_seconds)], { readOnly: false, ...options });
+  async createRevenuePool(input: CreateRevenuePoolInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_revenue_pool', [addressToScVal(input.owner), u64ToScVal(input.pool_id), addressToScVal(input.token), vecToScVal(input.shareholders.map((item: any) => vecToScVal([addressToScVal(item[0]), u32ToScVal(item[1])])))], { readOnly: false, ...options });
   }
 
-  async refundSubscriber(input: RefundSubscriberInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('refund_subscriber', [addressToScVal(input.merchant), addressToScVal(input.user), addressToScVal(input.token), i128ToScVal(input.refund_amount)], { readOnly: false, ...options });
-  }
-
-  async setSubscriberTier(input: SetSubscriberTierInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('set_subscriber_tier', [addressToScVal(input.user), addressToScVal(input.merchant), u32ToScVal(input.tier)], { readOnly: false, ...options });
+  async createSponsoredVault(input: CreateSponsoredVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_sponsored_vault', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), i128ToScVal(input.subsidy_amount), u64ToScVal(input.nonce)], { readOnly: false, ...options });
   }
 
   async createStream(input: CreateStreamInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
@@ -480,18 +2279,141 @@ export class OrbitContractClient {
     return decodeNative<any>(retval);
   }
 
-  async withdrawFromStream(input: WithdrawFromStreamInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('withdraw_from_stream', [u64ToScVal(input.stream_id), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  async createVault(input: CreateVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds)], { readOnly: false, ...options });
   }
 
-  async cancelStream(input: CancelStreamInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
-    await this.invoker.invoke('cancel_stream', [u64ToScVal(input.stream_id)], { readOnly: false, ...options });
+  async createVaultDelegated(input: CreateVaultDelegatedInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_delegated', [encodeDelegatedVaultAuthorization(input.authorization), bytesToScVal(input.signature, 64)], { readOnly: false, ...options });
   }
 
-  async getVault(input: GetVaultInput, options: OrbitContractInvokeOptions = {}): Promise<VaultData | null> {
-    const retval = await this.invoker.invoke('get_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+  async createVaultFromPlan(input: CreateVaultFromPlanInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_from_plan', [addressToScVal(input.user), stringToScVal(input.plan_id)], { readOnly: false, ...options });
+  }
+
+  async createVaultTrialSetupFee(input: CreateVaultTrialSetupFeeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_trial_setup_fee', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), u64ToScVal(input.trial_duration_seconds), i128ToScVal(input.setup_fee)], { readOnly: false, ...options });
+  }
+
+  async createVaultWithGracePeriod(input: CreateVaultWithGracePeriodInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_with_grace_period', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), u64ToScVal(input.grace_period_seconds)], { readOnly: false, ...options });
+  }
+
+  async createVaultWithLimits(input: CreateVaultWithLimitsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_with_limits', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), u32ToScVal(input.expiration_ledger), i128ToScVal(input.lifetime_cap_amount)], { readOnly: false, ...options });
+  }
+
+  async createVaultWithRecovery(input: CreateVaultWithRecoveryInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_with_recovery', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), addressToScVal(input.recovery_address)], { readOnly: false, ...options });
+  }
+
+  async createVaultWithSetupFee(input: CreateVaultWithSetupFeeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_with_setup_fee', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), i128ToScVal(input.setup_fee)], { readOnly: false, ...options });
+  }
+
+  async createVaultWithSignature(input: CreateVaultWithSignatureInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_with_signature', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), u64ToScVal(input.deadline), bytesToScVal(input.signature, 64)], { readOnly: false, ...options });
+  }
+
+  async createVaultWithSwap(input: CreateVaultWithSwapInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_with_swap', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.payment_token), addressToScVal(input.settlement_token), addressToScVal(input.router), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), i128ToScVal(input.max_input_amount), i128ToScVal(input.payment_allowance), u32ToScVal(input.allowance_live_until_ledger)], { readOnly: false, ...options });
+  }
+
+  async createVaultWithTrial(input: CreateVaultWithTrialInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('create_vault_with_trial', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), u64ToScVal(input.trial_duration_seconds)], { readOnly: false, ...options });
+  }
+
+  async deactivatePlan(input: DeactivatePlanInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('deactivate_plan', [addressToScVal(input.merchant), stringToScVal(input.plan_id)], { readOnly: false, ...options });
+  }
+
+  async deployIdleCapital(input: DeployIdleCapitalInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('deploy_idle_capital', [addressToScVal(input.token)], { readOnly: false, ...options });
+  }
+
+  async depositGasSubsidy(input: DepositGasSubsidyInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('deposit_gas_subsidy', [addressToScVal(input.merchant), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  }
+
+  async depositToPool(input: DepositToPoolInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('deposit_to_pool', [addressToScVal(input.sender), u64ToScVal(input.pool_id), addressToScVal(input.token), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  }
+
+  async disputeMilestoneEscrow(input: DisputeMilestoneEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('dispute_milestone_escrow', [addressToScVal(input.caller), u64ToScVal(input.escrow_id)], { readOnly: false, ...options });
+  }
+
+  async emergencyUnwindYield(input: EmergencyUnwindYieldInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('emergency_unwind_yield', [addressToScVal(input.admin)], { readOnly: false, ...options });
+  }
+
+  async executeParamUpdate(input: ExecuteParamUpdateInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('execute_param_update', [addressToScVal(input.admin), symbolToScVal(input.param_name)], { readOnly: false, ...options });
+  }
+
+  async executePayrollProposal(input: ExecutePayrollProposalInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('execute_payroll_proposal', [u64ToScVal(input.proposal_id)], { readOnly: false, ...options });
+  }
+
+  async executeVaultRecovery(input: ExecuteVaultRecoveryInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('execute_vault_recovery', [addressToScVal(input.recovery_address), addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async getAdmin(options: OrbitContractInvokeOptions = {}): Promise<string | null> {
+    const retval = await this.invoker.invoke('get_admin', [], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async getBasketVault(input: GetBasketVaultInput, options: OrbitContractInvokeOptions = {}): Promise<BasketVaultData | null> {
+    const retval = await this.invoker.invoke('get_basket_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
     const value = decodeNative<any>(retval);
-    return value === null ? null : decodeVaultData(value);
+    return value === null ? null : decodeBasketVaultData(value);
+  }
+
+  async getBounty(input: GetBountyInput, options: OrbitContractInvokeOptions = {}): Promise<CompetitiveBounty | null> {
+    const retval = await this.invoker.invoke('get_bounty', [u64ToScVal(input.bounty_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeCompetitiveBounty(value);
+  }
+
+  async getEscrow(input: GetEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<EscrowHold | null> {
+    const retval = await this.invoker.invoke('get_escrow', [u64ToScVal(input.pull_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeEscrowHold(value);
+  }
+
+  async getGasSubsidyPool(input: GetGasSubsidyPoolInput, options: OrbitContractInvokeOptions = {}): Promise<GasSubsidyPool | null> {
+    const retval = await this.invoker.invoke('get_gas_subsidy_pool', [addressToScVal(input.merchant)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeGasSubsidyPool(value);
+  }
+
+  async getLoyaltyStake(input: GetLoyaltyStakeInput, options: OrbitContractInvokeOptions = {}): Promise<LoyaltyStake | null> {
+    const retval = await this.invoker.invoke('get_loyalty_stake', [addressToScVal(input.user)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeLoyaltyStake(value);
+  }
+
+  async getLoyaltyTiers(input: GetLoyaltyTiersInput, options: OrbitContractInvokeOptions = {}): Promise<LoyaltyTier[] | null> {
+    const retval = await this.invoker.invoke('get_loyalty_tiers', [addressToScVal(input.merchant)], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async getMerchantVaultsBatch(input: GetMerchantVaultsBatchInput, options: OrbitContractInvokeOptions = {}): Promise<(VaultData | null)[]> {
+    const retval = await this.invoker.invoke('get_merchant_vaults_batch', [addressToScVal(input.merchant), vecToScVal(input.users.map((item: any) => addressToScVal(item)))], { readOnly: true, ...options });
+    return decodeVec<any>(decodeOption((value: any) => decodeVaultData(value as xdr.ScVal)))(decodeNative<any>(retval));
+  }
+
+  async getMerklePayroll(input: GetMerklePayrollInput, options: OrbitContractInvokeOptions = {}): Promise<MerklePayrollData | null> {
+    const retval = await this.invoker.invoke('get_merkle_payroll', [u64ToScVal(input.claim_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeMerklePayrollData(value);
+  }
+
+  async getMeteredElasticity(input: GetMeteredElasticityInput, options: OrbitContractInvokeOptions = {}): Promise<ElasticityData | null> {
+    const retval = await this.invoker.invoke('get_metered_elasticity', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeElasticityData(value);
   }
 
   async getMeteredVault(input: GetMeteredVaultInput, options: OrbitContractInvokeOptions = {}): Promise<MeteredVaultData | null> {
@@ -500,15 +2422,39 @@ export class OrbitContractClient {
     return value === null ? null : decodeMeteredVaultData(value);
   }
 
-  async getSubscriberBadge(input: GetSubscriberBadgeInput, options: OrbitContractInvokeOptions = {}): Promise<BadgeData | null> {
-    const retval = await this.invoker.invoke('get_subscriber_badge', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+  async getMilestoneDisputeBond(input: GetMilestoneDisputeBondInput, options: OrbitContractInvokeOptions = {}): Promise<DisputeBondRecord | null> {
+    const retval = await this.invoker.invoke('get_milestone_dispute_bond', [u64ToScVal(input.escrow_id)], { readOnly: true, ...options });
     const value = decodeNative<any>(retval);
-    return value === null ? null : decodeBadgeData(value);
+    return value === null ? null : decodeDisputeBondRecord(value);
   }
 
-  async isSubscriberActive(input: IsSubscriberActiveInput, options: OrbitContractInvokeOptions = {}): Promise<boolean> {
-    const retval = await this.invoker.invoke('is_subscriber_active', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
-    return decodeNative<any>(retval);
+  async getMilestoneEscrow(input: GetMilestoneEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<MilestoneEscrow | null> {
+    const retval = await this.invoker.invoke('get_milestone_escrow', [u64ToScVal(input.escrow_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeMilestoneEscrow(value);
+  }
+
+  async getMilestoneProject(input: GetMilestoneProjectInput, options: OrbitContractInvokeOptions = {}): Promise<MilestoneProject | null> {
+    const retval = await this.invoker.invoke('get_milestone_project', [u64ToScVal(input.project_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeMilestoneProject(value);
+  }
+
+  async getPauseState(options: OrbitContractInvokeOptions = {}): Promise<PauseState> {
+    const retval = await this.invoker.invoke('get_pause_state', [], { readOnly: true, ...options });
+    return decodePauseState(decodeNative<any>(retval));
+  }
+
+  async getPayrollEscrow(input: GetPayrollEscrowInput, options: OrbitContractInvokeOptions = {}): Promise<PayrollEscrow | null> {
+    const retval = await this.invoker.invoke('get_payroll_escrow', [u64ToScVal(input.payroll_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodePayrollEscrow(value);
+  }
+
+  async getPayrollProposal(input: GetPayrollProposalInput, options: OrbitContractInvokeOptions = {}): Promise<PayrollProposal | null> {
+    const retval = await this.invoker.invoke('get_payroll_proposal', [u64ToScVal(input.proposal_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodePayrollProposal(value);
   }
 
   async getPlan(input: GetPlanInput, options: OrbitContractInvokeOptions = {}): Promise<PlanData | null> {
@@ -516,6 +2462,286 @@ export class OrbitContractClient {
     const value = decodeNative<any>(retval);
     return value === null ? null : decodePlanData(value);
   }
+
+  async getProtocolFee(options: OrbitContractInvokeOptions = {}): Promise<ProtocolFeeConfig | null> {
+    const retval = await this.invoker.invoke('get_protocol_fee', [], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeProtocolFeeConfig(value);
+  }
+
+  async getQueuedParam(input: GetQueuedParamInput, options: OrbitContractInvokeOptions = {}): Promise<TimelockEntry | null> {
+    const retval = await this.invoker.invoke('get_queued_param', [symbolToScVal(input.param_name)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeTimelockEntry(value);
+  }
+
+  async getRevenuePool(input: GetRevenuePoolInput, options: OrbitContractInvokeOptions = {}): Promise<RevenuePoolState | null> {
+    const retval = await this.invoker.invoke('get_revenue_pool', [u64ToScVal(input.pool_id)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeRevenuePoolState(value);
+  }
+
+  async getRevenueSplits(input: GetRevenueSplitsInput, options: OrbitContractInvokeOptions = {}): Promise<RevenueSplit[]> {
+    const retval = await this.invoker.invoke('get_revenue_splits', [addressToScVal(input.merchant)], { readOnly: true, ...options });
+    return (decodeNative<any[]>(retval) ?? []).map((item) => decodeRevenueSplit(item));
+  }
+
+  async getRewardAdmin(options: OrbitContractInvokeOptions = {}): Promise<string | null> {
+    const retval = await this.invoker.invoke('get_reward_admin', [], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async getRewardRoot(options: OrbitContractInvokeOptions = {}): Promise<Uint8Array | null> {
+    const retval = await this.invoker.invoke('get_reward_root', [], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async getSubscriberBadge(input: GetSubscriberBadgeInput, options: OrbitContractInvokeOptions = {}): Promise<BadgeData | null> {
+    const retval = await this.invoker.invoke('get_subscriber_badge', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeBadgeData(value);
+  }
+
+  async getSubscriberBitmapChunk(input: GetSubscriberBitmapChunkInput, options: OrbitContractInvokeOptions = {}): Promise<Uint8Array> {
+    const retval = await this.invoker.invoke('get_subscriber_bitmap_chunk', [addressToScVal(input.merchant), u32ToScVal(input.chunk_index)], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async getUserNonce(input: GetUserNonceInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('get_user_nonce', [addressToScVal(input.user)], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async getVault(input: GetVaultInput, options: OrbitContractInvokeOptions = {}): Promise<VaultData | null> {
+    const retval = await this.invoker.invoke('get_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeVaultData(value);
+  }
+
+  async getVaultRateLimit(input: GetVaultRateLimitInput, options: OrbitContractInvokeOptions = {}): Promise<VaultRateLimit | null> {
+    const retval = await this.invoker.invoke('get_vault_rate_limit', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeVaultRateLimit(value);
+  }
+
+  async getVaultRecovery(input: GetVaultRecoveryInput, options: OrbitContractInvokeOptions = {}): Promise<VaultRecoveryRequest | null> {
+    const retval = await this.invoker.invoke('get_vault_recovery', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeVaultRecoveryRequest(value);
+  }
+
+  async getVaultsBatch(input: GetVaultsBatchInput, options: OrbitContractInvokeOptions = {}): Promise<(VaultData | null)[]> {
+    const retval = await this.invoker.invoke('get_vaults_batch', [addressToScVal(input.user), vecToScVal(input.merchants.map((item: any) => addressToScVal(item)))], { readOnly: true, ...options });
+    return decodeVec<any>(decodeOption((value: any) => decodeVaultData(value as xdr.ScVal)))(decodeNative<any>(retval));
+  }
+
+  async getYieldStrategy(options: OrbitContractInvokeOptions = {}): Promise<YieldStrategyConfig | null> {
+    const retval = await this.invoker.invoke('get_yield_strategy', [], { readOnly: true, ...options });
+    const value = decodeNative<any>(retval);
+    return value === null ? null : decodeYieldStrategyConfig(value);
+  }
+
+  async initiateVaultRecovery(input: InitiateVaultRecoveryInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('initiate_vault_recovery', [addressToScVal(input.recovery_address), addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async isMerkleLeafClaimed(input: IsMerkleLeafClaimedInput, options: OrbitContractInvokeOptions = {}): Promise<boolean> {
+    const retval = await this.invoker.invoke('is_merkle_leaf_claimed', [u64ToScVal(input.claim_id), addressToScVal(input.recipient), i128ToScVal(input.amount)], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async isPaused(options: OrbitContractInvokeOptions = {}): Promise<boolean> {
+    const retval = await this.invoker.invoke('is_paused', [], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async isRewardClaimed(input: IsRewardClaimedInput, options: OrbitContractInvokeOptions = {}): Promise<boolean> {
+    const retval = await this.invoker.invoke('is_reward_claimed', [addressToScVal(input.claimant)], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async isSubscriberActive(input: IsSubscriberActiveInput, options: OrbitContractInvokeOptions = {}): Promise<boolean> {
+    const retval = await this.invoker.invoke('is_subscriber_active', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: true, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async markSubscriptionDefault(input: MarkSubscriptionDefaultInput, options: OrbitContractInvokeOptions = {}): Promise<boolean> {
+    const retval = await this.invoker.invoke('mark_subscription_default', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async merchantCancelVault(input: MerchantCancelVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('merchant_cancel_vault', [addressToScVal(input.merchant), addressToScVal(input.user)], { readOnly: false, ...options });
+  }
+
+  async mutualEscrowSettlement(input: MutualEscrowSettlementInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('mutual_escrow_settlement', [u64ToScVal(input.escrow_id), i128ToScVal(input.employer_split), i128ToScVal(input.contractor_split)], { readOnly: false, ...options });
+  }
+
+  async pause(input: PauseInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('pause', [addressToScVal(input.caller)], { readOnly: false, ...options });
+  }
+
+  async pauseVault(input: PauseVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('pause_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async proposeAdmin(input: ProposeAdminInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('propose_admin', [addressToScVal(input.current_admin), addressToScVal(input.new_admin)], { readOnly: false, ...options });
+  }
+
+  async proposeBatchDisburse(input: ProposeBatchDisburseInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('propose_batch_disburse', [addressToScVal(input.sender), addressToScVal(input.token), vecToScVal(input.splits.map((item: any) => encodePaymentSplit(item))), u32ToScVal(input.required_approvals), vecToScVal(input.approvers.map((item: any) => addressToScVal(item)))], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async proposeBatchDisburseMultisig(input: ProposeBatchDisburseMultisigInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('propose_batch_disburse_multisig', [addressToScVal(input.sender), addressToScVal(input.token), vecToScVal(input.splits.map((item: any) => encodePaymentSplit(item))), u32ToScVal(input.required_approvals), vecToScVal(input.approvers.map((item: any) => addressToScVal(item))), u32ToScVal(input.expiration_ledger)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async pruneVault(input: PruneVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('prune_vault', [addressToScVal(input.user), addressToScVal(input.merchant), addressToScVal(input.caller)], { readOnly: false, ...options });
+  }
+
+  async pullBasketFunds(input: PullBasketFundsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('pull_basket_funds', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async pullFunds(input: PullFundsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('pull_funds', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async pullMeteredFunds(input: PullMeteredFundsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('pull_metered_funds', [addressToScVal(input.user), addressToScVal(input.merchant), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  }
+
+  async queueParamUpdate(input: QueueParamUpdateInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('queue_param_update', [addressToScVal(input.admin), symbolToScVal(input.param_name), bytesToScVal(input.new_value)], { readOnly: false, ...options });
+  }
+
+  async raiseDispute(input: RaiseDisputeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('raise_dispute', [addressToScVal(input.user), addressToScVal(input.merchant), u64ToScVal(input.pull_id)], { readOnly: false, ...options });
+  }
+
+  async reclaimExpiredBounty(input: ReclaimExpiredBountyInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('reclaim_expired_bounty', [u64ToScVal(input.bounty_id)], { readOnly: false, ...options });
+  }
+
+  async reclaimMerklePayroll(input: ReclaimMerklePayrollInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('reclaim_merkle_payroll', [addressToScVal(input.sender), u64ToScVal(input.claim_id)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async reclaimPausedVault(input: ReclaimPausedVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('reclaim_paused_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async reclaimUnclaimedPayroll(input: ReclaimUnclaimedPayrollInput, options: OrbitContractInvokeOptions = {}): Promise<bigint> {
+    const retval = await this.invoker.invoke('reclaim_unclaimed_payroll', [addressToScVal(input.sender), u64ToScVal(input.payroll_id)], { readOnly: false, ...options });
+    return decodeNative<any>(retval);
+  }
+
+  async recordFailedPull(input: RecordFailedPullInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('record_failed_pull', [addressToScVal(input.merchant), addressToScVal(input.user)], { readOnly: false, ...options });
+  }
+
+  async redeemYieldPrincipal(input: RedeemYieldPrincipalInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('redeem_yield_principal', [addressToScVal(input.token), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  }
+
+  async refundSubscriber(input: RefundSubscriberInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('refund_subscriber', [addressToScVal(input.merchant), addressToScVal(input.user), addressToScVal(input.token), i128ToScVal(input.refund_amount)], { readOnly: false, ...options });
+  }
+
+  async registerPlan(input: RegisterPlanInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('register_plan', [addressToScVal(input.merchant), stringToScVal(input.plan_id), addressToScVal(input.token), i128ToScVal(input.amount_per_interval), u64ToScVal(input.interval_seconds), stringToScVal(input.name)], { readOnly: false, ...options });
+  }
+
+  async requestMilestoneChanges(input: RequestMilestoneChangesInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('request_milestone_changes', [addressToScVal(input.merchant), u64ToScVal(input.project_id), u32ToScVal(input.stage_index), stringToScVal(input.feedback)], { readOnly: false, ...options });
+  }
+
+  async resolveDispute(input: ResolveDisputeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('resolve_dispute', [addressToScVal(input.arbiter), u64ToScVal(input.escrow_id), i128ToScVal(input.employer_split), i128ToScVal(input.contractor_split)], { readOnly: false, ...options });
+  }
+
+  async resolveDisputeWithRuling(input: ResolveDisputeWithRulingInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('resolve_dispute_with_ruling', [addressToScVal(input.arbiter), u64ToScVal(input.escrow_id), i128ToScVal(input.employer_split), i128ToScVal(input.contractor_split), boolToScVal(input.frivolous)], { readOnly: false, ...options });
+  }
+
+  async resolvePullDispute(input: ResolvePullDisputeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('resolve_pull_dispute', [addressToScVal(input.arbitrator), u64ToScVal(input.pull_id), u32ToScVal(input.refund_percentage)], { readOnly: false, ...options });
+  }
+
+  async resumeVault(input: ResumeVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('resume_vault', [addressToScVal(input.user), addressToScVal(input.merchant)], { readOnly: false, ...options });
+  }
+
+  async revealBountyClaim(input: RevealBountyClaimInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('reveal_bounty_claim', [addressToScVal(input.claimant), u64ToScVal(input.bounty_id), bytesToScVal(input.proof), bytesToScVal(input.secret_salt, 32)], { readOnly: false, ...options });
+  }
+
+  async revokeSwapRouter(input: RevokeSwapRouterInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('revoke_swap_router', [addressToScVal(input.merchant), addressToScVal(input.router)], { readOnly: false, ...options });
+  }
+
+  async setAdmin(input: SetAdminInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('set_admin', [addressToScVal(input.caller)], { readOnly: false, ...options });
+  }
+
+  async setProtocolFee(input: SetProtocolFeeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('set_protocol_fee', [addressToScVal(input.caller), u32ToScVal(input.fee_bps), addressToScVal(input.treasury)], { readOnly: false, ...options });
+  }
+
+  async setRevenueSplits(input: SetRevenueSplitsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('set_revenue_splits', [addressToScVal(input.merchant), vecToScVal(input.splits.map((item: any) => encodeRevenueSplit(item)))], { readOnly: false, ...options });
+  }
+
+  async setRewardRoot(input: SetRewardRootInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('set_reward_root', [addressToScVal(input.admin), addressToScVal(input.token), bytesToScVal(input.root, 32)], { readOnly: false, ...options });
+  }
+
+  async setSubscriberTier(input: SetSubscriberTierInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('set_subscriber_tier', [addressToScVal(input.user), addressToScVal(input.merchant), u32ToScVal(input.tier)], { readOnly: false, ...options });
+  }
+
+  async stakeLoyaltyTokens(input: StakeLoyaltyTokensInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('stake_loyalty_tokens', [addressToScVal(input.user), addressToScVal(input.token), i128ToScVal(input.amount), u64ToScVal(input.lock_duration_seconds)], { readOnly: false, ...options });
+  }
+
+  async submitMilestoneDeliverable(input: SubmitMilestoneDeliverableInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('submit_milestone_deliverable', [addressToScVal(input.contractor), u64ToScVal(input.project_id), u32ToScVal(input.stage_index), stringToScVal(input.proof_url)], { readOnly: false, ...options });
+  }
+
+  async unpause(input: UnpauseInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('unpause', [addressToScVal(input.caller)], { readOnly: false, ...options });
+  }
+
+  async unstakeLoyaltyTokens(input: UnstakeLoyaltyTokensInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('unstake_loyalty_tokens', [addressToScVal(input.user)], { readOnly: false, ...options });
+  }
+
+  async updateVault(input: UpdateVaultInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('update_vault', [addressToScVal(input.user), addressToScVal(input.merchant), i128ToScVal(input.new_amount), u64ToScVal(input.new_interval_ledgers)], { readOnly: false, ...options });
+  }
+
+  async updateVaultTerms(input: UpdateVaultTermsInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('update_vault_terms', [addressToScVal(input.user), addressToScVal(input.merchant), i128ToScVal(input.new_amount), u64ToScVal(input.new_interval_seconds)], { readOnly: false, ...options });
+  }
+
+  async upgrade(input: UpgradeInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('upgrade', [addressToScVal(input.caller), bytesToScVal(input.new_wasm_hash, 32)], { readOnly: false, ...options });
+  }
+
+  async withdrawFromStream(input: WithdrawFromStreamInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('withdraw_from_stream', [u64ToScVal(input.stream_id), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  }
+
+  async withdrawGasSubsidy(input: WithdrawGasSubsidyInput, options: OrbitContractInvokeOptions = {}): Promise<void> {
+    await this.invoker.invoke('withdraw_gas_subsidy', [addressToScVal(input.merchant), i128ToScVal(input.amount)], { readOnly: false, ...options });
+  }
+
 }
 
 export const createOrbitContractClient = (invoker: OrbitContractInvoker): OrbitContractClient =>

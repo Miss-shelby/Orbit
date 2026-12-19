@@ -3,7 +3,7 @@
  * Exports complete on-chain contract state for disaster recovery
  */
 
-import { SorobanRpc, xdr } from '@stellar/stellar-sdk';
+import { rpc as SorobanRpc, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { createHash } from 'crypto';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { writeFileSync } from 'fs';
@@ -22,7 +22,7 @@ export interface ContractSnapshot {
   };
 }
 
-interface VaultEntry {
+export interface VaultEntry {
   user: string;
   merchant: string;
   amountPerInterval: string;
@@ -31,7 +31,7 @@ interface VaultEntry {
   lastPullTime: number;
 }
 
-interface PlanEntry {
+export interface PlanEntry {
   id: string;
   merchant: string;
   name: string;
@@ -95,37 +95,104 @@ export class ContractStateExporter {
    * Get all ledger entries for the contract
    */
   private async getAllLedgerEntries(): Promise<xdr.LedgerEntryData[]> {
-    // Note: This is a simplified implementation
-    // In production, you'd need to iterate through all contract storage keys
     const entries: xdr.LedgerEntryData[] = [];
+    const keys = [
+      { key: xdr.ScVal.scvSymbol('Admin'), durability: SorobanRpc.Durability.Instance },
+      { key: xdr.ScVal.scvSymbol('Admins'), durability: SorobanRpc.Durability.Instance },
+      { key: xdr.ScVal.scvSymbol('Vaults'), durability: SorobanRpc.Durability.Persistent },
+      { key: xdr.ScVal.scvSymbol('Plans'), durability: SorobanRpc.Durability.Persistent },
+      { key: xdr.ScVal.scvSymbol('MerchantVolumes'), durability: SorobanRpc.Durability.Persistent },
+    ];
 
-    try {
-      // Example: Get contract data entries
-      const response = await this.rpc.getContractData(
-        this.contractId,
-        xdr.ScVal.scvSymbol('vaults'),
-        SorobanRpc.Durability.Persistent
-      );
+    let hadError = false;
+    let lastError: unknown;
 
-      if (response.val) {
-        entries.push(response.val);
+    for (const { key, durability } of keys) {
+      try {
+        const response = await this.rpc.getContractData(this.contractId, key, durability);
+        if (response.val) {
+          entries.push(response.val);
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if (!/not found/i.test(msg)) {
+          hadError = true;
+          lastError = error;
+          console.error('Error fetching ledger entry:', error);
+        }
       }
-    } catch (error) {
-      console.error('Error fetching ledger entries:', error);
+    }
+
+    if (hadError && entries.length === 0) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error(`Failed to fetch contract ledger entries: ${String(lastError)}`);
     }
 
     return entries;
   }
 
+  private decodeContractData(entry: xdr.LedgerEntryData): { key: unknown; val: unknown } {
+    const anyEntry = entry as unknown as {
+      contractData?:
+        | { key: xdr.ScVal | (() => xdr.ScVal); val: xdr.ScVal | (() => xdr.ScVal) }
+        | (() => { key: xdr.ScVal | (() => xdr.ScVal); val: xdr.ScVal | (() => xdr.ScVal) });
+    };
+    let data:
+      | { key: xdr.ScVal | (() => xdr.ScVal); val: xdr.ScVal | (() => xdr.ScVal) }
+      | undefined;
+    try {
+      data =
+        typeof anyEntry?.contractData === 'function'
+          ? anyEntry.contractData()
+          : anyEntry?.contractData;
+    } catch {
+      data = undefined;
+    }
+    if (!data) {
+      throw new Error('Expected contractData ledger entry');
+    }
+    const keyVal = typeof data.key === 'function' ? data.key() : data.key;
+    const valVal = typeof data.val === 'function' ? data.val() : data.val;
+    return {
+      key: scValToNative(keyVal),
+      val: scValToNative(valVal),
+    };
+  }
+
   /**
    * Parse vault entries from contract storage
    */
-  private parseVaults(entries: xdr.LedgerEntryData[]): VaultEntry[] {
-    // Simplified parser - actual implementation would decode XDR
+  parseVaults(entries: xdr.LedgerEntryData[]): VaultEntry[] {
     const vaults: VaultEntry[] = [];
 
-    // TODO: Implement XDR parsing for vault structures
-    // This would iterate through Map<(Address, Address), Vault> storage
+    for (const entry of entries) {
+      const { key, val } = this.decodeContractData(entry);
+      const keyTag = Array.isArray(key) ? String(key[0]) : String(key);
+
+      if (keyTag === 'Vault' && val && typeof val === 'object') {
+        const v = val as Record<string, unknown>;
+        vaults.push({
+          user: String(v.user ?? (Array.isArray(key) ? key[1] : '')),
+          merchant: String(v.merchant ?? (Array.isArray(key) ? key[2] : '')),
+          amountPerInterval: String(v.amount_per_interval ?? v.amountPerInterval ?? '0'),
+          interval: Number(v.interval ?? 0),
+          status: String(v.status ?? 'active'),
+          lastPullTime: Number(v.last_pull_time ?? v.lastPullTime ?? 0),
+        });
+      } else if (keyTag === 'Vaults' && Array.isArray(val)) {
+        for (const item of val as Array<Record<string, unknown>>) {
+          vaults.push({
+            user: String(item.user ?? ''),
+            merchant: String(item.merchant ?? ''),
+            amountPerInterval: String(item.amount_per_interval ?? item.amountPerInterval ?? '0'),
+            interval: Number(item.interval ?? 0),
+            status: String(item.status ?? 'active'),
+            lastPullTime: Number(item.last_pull_time ?? item.lastPullTime ?? 0),
+          });
+        }
+      }
+    }
 
     return vaults;
   }
@@ -133,10 +200,36 @@ export class ContractStateExporter {
   /**
    * Parse plan catalog from contract storage
    */
-  private parsePlans(entries: xdr.LedgerEntryData[]): PlanEntry[] {
+  parsePlans(entries: xdr.LedgerEntryData[]): PlanEntry[] {
     const plans: PlanEntry[] = [];
 
-    // TODO: Implement XDR parsing for plan structures
+    for (const entry of entries) {
+      const { key, val } = this.decodeContractData(entry);
+      const keyTag = Array.isArray(key) ? String(key[0]) : String(key);
+
+      if (keyTag === 'Plan' && val && typeof val === 'object') {
+        const p = val as Record<string, unknown>;
+        plans.push({
+          id: String(p.id ?? (Array.isArray(key) ? key[1] : '')),
+          merchant: String(p.merchant ?? ''),
+          name: String(p.name ?? ''),
+          amount: String(p.amount ?? '0'),
+          interval: Number(p.interval ?? 0),
+          active: Boolean(p.active ?? true),
+        });
+      } else if (keyTag === 'Plans' && Array.isArray(val)) {
+        for (const item of val as Array<Record<string, unknown>>) {
+          plans.push({
+            id: String(item.id ?? ''),
+            merchant: String(item.merchant ?? ''),
+            name: String(item.name ?? ''),
+            amount: String(item.amount ?? '0'),
+            interval: Number(item.interval ?? 0),
+            active: Boolean(item.active ?? true),
+          });
+        }
+      }
+    }
 
     return plans;
   }
@@ -144,10 +237,21 @@ export class ContractStateExporter {
   /**
    * Parse admin addresses from contract storage
    */
-  private parseAdmins(entries: xdr.LedgerEntryData[]): string[] {
+  parseAdmins(entries: xdr.LedgerEntryData[]): string[] {
     const admins: string[] = [];
 
-    // TODO: Implement XDR parsing for admin list
+    for (const entry of entries) {
+      const { key, val } = this.decodeContractData(entry);
+      const keyTag = Array.isArray(key) ? String(key[0]) : String(key);
+
+      if (keyTag === 'Admin' && typeof val === 'string') {
+        admins.push(val);
+      } else if (keyTag === 'Admins' && Array.isArray(val)) {
+        for (const addr of val) {
+          admins.push(String(addr));
+        }
+      }
+    }
 
     return admins;
   }
@@ -155,10 +259,21 @@ export class ContractStateExporter {
   /**
    * Parse merchant cumulative volumes (Issue #184 data)
    */
-  private parseMerchantVolumes(entries: xdr.LedgerEntryData[]): Record<string, string> {
+  parseMerchantVolumes(entries: xdr.LedgerEntryData[]): Record<string, string> {
     const volumes: Record<string, string> = {};
 
-    // TODO: Implement XDR parsing for merchant_volume map
+    for (const entry of entries) {
+      const { key, val } = this.decodeContractData(entry);
+      const keyTag = Array.isArray(key) ? String(key[0]) : String(key);
+
+      if (keyTag === 'MerchantVolume' && Array.isArray(key) && key[1] !== undefined) {
+        volumes[String(key[1])] = String(val ?? '0');
+      } else if (keyTag === 'MerchantVolumes' && val && typeof val === 'object' && !Array.isArray(val)) {
+        for (const [merchant, amount] of Object.entries(val as Record<string, unknown>)) {
+          volumes[merchant] = String(amount ?? '0');
+        }
+      }
+    }
 
     return volumes;
   }

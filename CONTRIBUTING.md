@@ -50,7 +50,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 
 - Rust (stable) with the `wasm32v1-none` target: `rustup target add wasm32v1-none`
 - [Stellar CLI](https://developers.stellar.org/docs/tools/stellar-cli)
-- Node.js 18+ and npm 9+
+- Node.js 22 (the version in [`.nvmrc`](.nvmrc), which CI also uses) and npm 10+.
+  With nvm: `nvm use`; with fnm: `fnm use`. Every package declares `engines.node`,
+  so npm warns when another major is active.
 
 ### Contract
 
@@ -80,6 +82,56 @@ node index.js        # http://localhost:3001
 ```
 
 Create the tables by running `apps/backend/schema.sql` in your Supabase project. Never commit `.env` or any secret key.
+
+### End-to-End Tests
+
+E2E tests run against a local Stellar network and Postgres database, testing the full flow from plan creation through payment, subscription management, pulls, dunning, webhooks, and payroll disbursement.
+
+#### Prerequisites
+
+- Docker and Docker Compose
+- Node.js 18+
+
+#### Running locally
+
+```bash
+# Install dependencies
+npm install
+
+# Run E2E tests (sets up and tears down containers automatically)
+npm run test:e2e
+
+# View detailed logs
+npm run test:e2e -- --verbose
+```
+
+The test suite will:
+1. Start a Stellar quickstart container with local network
+2. Start a Postgres database
+3. Run all migrations
+4. Execute end-to-end tests covering:
+   - Create subscription plan
+   - Subscribe to plan (create vault)
+   - First payment pull
+   - Renewal pull (recurring)
+   - Pause/resume subscription
+   - Cancel subscription
+   - Failed pull and dunning workflow
+   - Webhook delivery and signing
+   - Payroll batch disbursement
+   - Gift passes with payment
+
+All containers are automatically cleaned up after tests complete.
+
+#### CI/CD
+
+The E2E test suite runs on PRs that touch:
+- `contracts/`
+- `apps/backend/`
+- `packages/contract-sdk/`
+- `e2e/`
+
+See `.github/workflows/e2e-tests.yml` for the workflow configuration.
 
 ### Checkout widget
 

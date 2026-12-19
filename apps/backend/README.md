@@ -138,7 +138,8 @@ submitting a replacement. Transient failures retry after 1, 5, and 15 minutes.
 | `POST` | `/relay/submit-pull` | API key | Submit a merchant-authorized pull through the fee-bump relayer |
 | `GET` | `/relay/budget` | API key | Today's sponsored fee usage and remaining budget |
 | `POST` | `/api/relayer/sponsor` | Public (policy-checked) | Fee-bump a subscriber-signed vault-creation transaction for gasless onboarding. `/relay/sponsor-transaction` is an alias |
-| `POST` | `/subscriptions` | Public | Record a customer subscription after handshake |
+| `POST` | `/subscriptions/challenge` | Public | Issue the transaction a wallet signs to prove ownership |
+| `POST` | `/subscriptions` | Wallet proof | Record a customer subscription after handshake |
 | `POST` | `/api/promo/validate` | Public | Quote a promo code for a plan; refusals carry a `reason` (`invalid`, `expired`, `exhausted`, `not_applicable`). Alias of `/coupons/validate` |
 | `POST` | `/subscriptions/:id/balance-reminder` | API key | Email an at-risk subscriber a top-up link (24h cooldown per subscription) |
 | `POST` | `/api-keys` | API key | Create an API key (secret shown once) |
@@ -177,7 +178,7 @@ curl http://localhost:3001/subscribers -H "Authorization: Bearer orb_live_<64 he
 - A missing, malformed, unknown or revoked key returns `401 Unauthorized` with a `WWW-Authenticate: Bearer` header.
 - `last_used_at` is updated at most once a minute per key.
 
-The checkout routes (`GET /plans/:id`, `POST /subscriptions`) stay public.
+The checkout routes (`GET /plans/:id`, `POST /subscriptions`) need no API key. `POST /subscriptions` requires a [wallet proof](#5-post-subscriptions) instead.
 
 ### Issuing keys
 
@@ -568,6 +569,14 @@ Content-Type: `application/json`
 |---|---|---|---|
 | `plan_id` | `string` (UUID) | Yes | Unique ID of the plan being subscribed to. |
 | `customer_wallet_address` | `string` | Yes | Stellar public key (`G...`) of the subscriber. |
+| `wallet_proof` | `object` | Yes | `{ challenge_id, signed_transaction }`, see below. |
+
+#### Wallet proof
+
+1. `POST /subscriptions/challenge` with `plan_id` and `customer_wallet_address` returns `{ challenge_id, transaction, network_passphrase, expires_at }`. The transaction has sequence number 0, so it can never be submitted.
+2. Sign `transaction` with the wallet's `signTransaction` and send the result as `wallet_proof.signed_transaction`.
+
+A challenge is bound to one wallet and one plan, expires after 15 minutes and works once. Both routes share a per-IP limit (`SUBSCRIPTION_RATE_LIMIT_MAX`, default 20 per minute). Invalid coupon codes, here or on the coupon validation routes, are limited separately (`COUPON_FAILURE_MAX`, default 10 per 15 minutes).
 
 #### Example Request
 
@@ -576,7 +585,8 @@ curl -X POST http://localhost:3001/subscriptions \
   -H "Content-Type: application/json" \
   -d '{
     "plan_id": "e2a0b3df-2015-4672-9721-a1e94c1408d7",
-    "customer_wallet_address": "GD3AGJRMLRKRTQKBVMLT6AW34IZZ3IEALRHTY247BBNISVS452SMQDPG"
+    "customer_wallet_address": "GD3AGJRMLRKRTQKBVMLT6AW34IZZ3IEALRHTY247BBNISVS452SMQDPG",
+    "wallet_proof": { "challenge_id": "<challenge_id>", "signed_transaction": "<signed XDR>" }
   }'
 ```
 
@@ -606,6 +616,12 @@ Status: `201 Created`
     "error": "Missing required fields"
   }
   ```
+
+- `401 Unauthorized`
+  Returned when `wallet_proof` is missing, invalid, expired or already used (`code: "wallet_proof_required"`).
+
+- `429 Too Many Requests`
+  Returned when the IP exceeds the request or failed-coupon limit; see `Retry-After`.
 
 - `409 Conflict`
   Returned if the customer is already subscribed to the plan (unique constraint on `(plan_id, customer_wallet_address)`).
@@ -1128,14 +1144,14 @@ surface, generated from the canonical ABI at
 
 ```bash
 cd apps/backend
-npm run inspect-contract        # optional: verify ABI against a compiled WASM
+npm run inspect-contract        # rebuild the ABI from the compiled contract WASM
 npm run generate:contract-sdk   # rewrite packages/contract-sdk/src/generated
 ```
 
-`inspect-contract` uses the `stellar` CLI to compare the ABI with the exported
-WASM functions when a compiled contract is present, and falls back to the
-checked-in ABI with a warning otherwise (so generation works without a Rust
-toolchain). `generate:contract-sdk` emits the typed `OrbitContractClient`, the
+`inspect-contract` reads the interface spec embedded in the WASM and fails if the
+contract has not been built. `generate:contract-sdk` alone works from the
+checked-in ABI, without a Rust toolchain. Contract CI runs both and fails if the
+committed files are out of date. `generate:contract-sdk` emits the typed `OrbitContractClient`, the
 `*Input` interfaces and the ScVal codecs, and mirrors the ABI into the package.
 Commit the regenerated file with any ABI change. See
 [`packages/contract-sdk/README.md`](../../packages/contract-sdk/README.md) for

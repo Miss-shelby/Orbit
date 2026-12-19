@@ -22,16 +22,23 @@ import type { MultisigProposal, MultisigSigner } from "../dashboard-types";
 import { connectFreighter } from "@/lib/freighter";
 import {
   ORBIT_NETWORK_PASSPHRASE,
-  SEED_PROPOSALS,
   approvedSigners,
   avatarClass,
   buildProposalEnvelope,
+  getInitialMultisigProposals,
   initials,
   isThresholdMet,
   nextAdvancesSigner,
   proposalStateLabel,
 } from "@/lib/multisig";
+import { isDemoModeSession } from "@/lib/demo-mode";
 import { useAuth } from "@/lib/auth-context";
+import {
+  broadcastMultisigProposal,
+  fetchMultisigProposals,
+  submitMultisigSignature,
+  type ApiMultisigProposal,
+} from "@/lib/api";
 
 const KIND_META: Record<MultisigProposal["kind"], { label: string; icon: typeof Zap }> = {
   payroll: { label: "Batch payroll", icon: UsersRound },
@@ -74,11 +81,51 @@ function timeAgo(iso: string): string {
   return `${Math.round(hours / 24)}d ago`;
 }
 
+function collectedWeight(proposal: MultisigProposal): number {
+  const weighted = proposal.signers.some((signer) => signer.weight !== undefined);
+  return approvedSigners(proposal).reduce((sum, signer) => sum + (weighted ? signer.weight || 0 : 1), 0);
+}
+
+function toUiProposal(proposal: ApiMultisigProposal): MultisigProposal {
+  const signatures = proposal.signatures || [];
+  const signedWallets = new Set(signatures.map((signature) => signature.wallet_address));
+  return {
+    id: proposal.id,
+    title: proposal.title,
+    description: "Merchant-scoped transaction proposal",
+    kind: "treasury",
+    amount: 0,
+    currency: "XLM",
+    threshold: proposal.threshold,
+    state: proposal.status === "broadcast" ? "broadcast" : proposal.status === "pending" ? "pending" : proposal.status === "failed" ? "rejected" : proposal.status === "ready" ? "ready" : "collecting",
+    createdAt: proposal.created_at,
+    expiresAt: proposal.expires_at || new Date(new Date(proposal.created_at).getTime() + 24 * 60 * 60 * 1000).toISOString(),
+    txHash: proposal.tx_hash || undefined,
+    envelopeXdr: proposal.signed_envelope_xdr || proposal.unsigned_envelope_xdr,
+    signers: proposal.signers.map((signer) => ({
+      id: signer.wallet_address,
+      name: shortAddress(signer.wallet_address),
+      walletAddress: signer.wallet_address,
+      weight: signer.weight,
+      state: signedWallets.has(signer.wallet_address) ? "approved" : "pending",
+      signedAt: signatures.find((signature) => signature.wallet_address === signer.wallet_address)?.created_at,
+    })),
+  };
+}
+
 export function MultisigView() {
   const { user } = useAuth();
+  const isDemoMode = isDemoModeSession(user?.id);
   const selfWallet = user?.walletAddress || user?.linkedVaults?.stellar || "";
-  const [proposals, setProposals] = useState<MultisigProposal[]>(SEED_PROPOSALS);
+  const [proposals, setProposals] = useState<MultisigProposal[]>(() =>
+    getInitialMultisigProposals(isDemoMode)
+  );
   const [liveSync, setLiveSync] = useState(true);
+
+  useEffect(() => {
+    setProposals(getInitialMultisigProposals(isDemoMode));
+    setLiveSync(true);
+  }, [isDemoMode]);
   const [signingId, setSigningId] = useState<string | null>(null);
   const [broadcastingId, setBroadcastingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -91,11 +138,9 @@ export function MultisigView() {
     proposalsRef.current = proposals;
   }, [proposals]);
 
-  // Real-time feed: mirror approvals arriving from other co-signers while the
-  // room is open. Production replaces this with an SSE/polling subscription to
-  // `/signing-sessions/:id`.
+  // Demo mode advances seeded signatures locally; production polls the shared API below.
   useEffect(() => {
-    if (!liveSync) return;
+    if (!liveSync || !isDemoMode) return;
     const timer = setInterval(() => {
       if (!proposalsRef.current.some((proposal) => proposal.state === "collecting")) return;
       setProposals((previous) =>
@@ -116,12 +161,30 @@ export function MultisigView() {
       setLastSyncedAt(new Date().toISOString());
     }, 5000);
     return () => clearInterval(timer);
-  }, [liveSync, selfWallet]);
+  }, [liveSync, selfWallet, isDemoMode]);
+
+  useEffect(() => {
+    if (isDemoMode || !user?.id || !liveSync) return;
+    let active = true;
+    const sync = async () => {
+      try {
+        const rows = await fetchMultisigProposals();
+        if (!active) return;
+        setProposals(rows.map(toUiProposal));
+        setLastSyncedAt(new Date().toISOString());
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : "Could not load multisig proposals.");
+      }
+    };
+    void sync();
+    const timer = setInterval(() => { void sync(); }, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, [isDemoMode, liveSync, user?.id]);
 
   const stats = useMemo(() => {
     const pending = proposals.filter((p) => p.state === "collecting" || p.state === "ready");
     const ready = proposals.filter((p) => p.state === "ready" || isThresholdMet(p));
-    const collected = proposals.reduce((acc, p) => acc + approvedSigners(p).length, 0);
+    const collected = proposals.reduce((acc, p) => acc + collectedWeight(p), 0);
     const required = proposals.reduce((acc, p) => acc + p.threshold, 0);
     return { pending: pending.length, ready: ready.length, collected, required };
   }, [proposals]);
@@ -197,6 +260,22 @@ export function MultisigView() {
           setError(connection.error);
           return;
         }
+        if (!proposal.signers.some((signer) => signer.walletAddress === connection.address)) {
+          throw new Error("The connected wallet is not a signer for this proposal.");
+        }
+        if (!isDemoMode) {
+          if (!proposal.envelopeXdr) throw new Error("This proposal has no transaction envelope to sign.");
+          const signed = await signTransaction(proposal.envelopeXdr, {
+            address: connection.address,
+            networkPassphrase: ORBIT_NETWORK_PASSPHRASE,
+          });
+          if (!signed.signedTxXdr) throw new Error(signed.error?.message || "Freighter did not return a signed envelope.");
+          await submitMultisigSignature(proposal.id, signed.signedTxXdr);
+          const rows = await fetchMultisigProposals();
+          setProposals(rows.map(toUiProposal));
+          setNotice(`Verified signature submitted by ${shortAddress(connection.address)}.`);
+          return;
+        }
         // Prefer the stored Soroban envelope; fall back to a locally built one
         // so the Freighter handshake is exercised end to end in the demo.
         const envelope = buildProposalEnvelope(connection.address, proposal);
@@ -215,35 +294,38 @@ export function MultisigView() {
         setSigningId(null);
       }
     },
-    [approveSigner]
+    [approveSigner, isDemoMode]
   );
 
-  const handleBroadcast = useCallback((proposal: MultisigProposal) => {
+  const handleBroadcast = useCallback(async (proposal: MultisigProposal) => {
     if (!isThresholdMet(proposal)) return;
     setBroadcastingId(proposal.id);
     setError("");
     setNotice("");
-    // Combine every approved partial signature into one envelope and submit.
-    setTimeout(() => {
-      setProposals((previous) =>
-        previous.map((p) =>
-          p.id === proposal.id
-            ? {
-                ...p,
-                state: "broadcast",
-                txHash:
-                  "0x" +
-                  Array.from({ length: 16 }, () =>
-                    "0123456789abcdef"[(Date.now() + Math.random() * 16) % 16 | 0]
-                  ).join(""),
-              }
-            : p
-        )
-      );
+    try {
+      if (isDemoMode) {
+        await new Promise((resolve) => setTimeout(resolve, 1400));
+        setProposals((previous) => previous.map((item) => item.id === proposal.id
+          ? { ...item, state: "broadcast" }
+          : item));
+        setNotice("Demo envelope ready. No transaction was broadcast.");
+        return;
+      }
+      const result = await broadcastMultisigProposal(proposal.id);
+      if (result.status === "pending") {
+        setNotice(`Transaction ${result.tx_hash} is pending confirmation.`);
+      }
+      const rows = await fetchMultisigProposals();
+      setProposals(rows.map(toUiProposal));
+      if (result.status === "broadcast") {
+        setNotice(`Envelope confirmed on Stellar: ${result.tx_hash}`);
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not broadcast multisig proposal.");
+    } finally {
       setBroadcastingId(null);
-      setNotice("Combined envelope broadcast to Stellar testnet.");
-    }, 1400);
-  }, []);
+    }
+  }, [isDemoMode]);
 
   const connectedIsSigner = Boolean(selfWallet);
 
@@ -330,13 +412,23 @@ export function MultisigView() {
 
       {/* Proposal cards */}
       <div className="space-y-4">
-        {proposals.map((proposal) => {
-          const approvals = approvedSigners(proposal).length;
+        {proposals.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-black/15 bg-white p-10 text-center">
+            <UsersRound size={28} className="mx-auto mb-3 text-neutral-400" />
+            <h3 className="text-base font-semibold text-black">No multisig proposals yet</h3>
+            <p className="text-sm text-neutral-600 mt-1 max-w-md mx-auto">
+              Create your first proposal from the Payroll tab (Multi-Sig Disbursement) or submit a treasury/plan update to collect co-signer approvals here.
+            </p>
+          </div>
+        ) : (
+        proposals.map((proposal) => {
+          const approvals = collectedWeight(proposal);
           const thresholdMet = isThresholdMet(proposal);
           const KindIcon = KIND_META[proposal.kind].icon;
           const selfSigner = proposal.signers.find((s) => s.walletAddress === selfWallet);
           const selfApproved = selfSigner?.state === "approved";
           const isBroadcast = proposal.state === "broadcast";
+          const isPending = proposal.state === "pending";
           const combinedEnvelope = proposal.signers
             .filter((s) => s.state === "approved" && s.signedXdr)
             .map((s) => `# ${s.name}\n${s.signedXdr}`)
@@ -452,7 +544,7 @@ export function MultisigView() {
                 <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-black/5">
                   <button
                     onClick={() => handleSign(proposal)}
-                    disabled={isBroadcast || selfApproved || signingId === proposal.id || !connectedIsSigner}
+                    disabled={isBroadcast || isPending || selfApproved || signingId === proposal.id || !connectedIsSigner}
                     title={connectedIsSigner ? undefined : "Connect a Freighter wallet to sign"}
                     className="button button-secondary text-xs h-9 px-3 flex items-center gap-1.5 disabled:opacity-50"
                   >
@@ -476,7 +568,7 @@ export function MultisigView() {
 
                   <button
                     onClick={() => handleBroadcast(proposal)}
-                    disabled={!thresholdMet || isBroadcast || broadcastingId === proposal.id}
+                    disabled={!thresholdMet || isBroadcast || isPending || broadcastingId === proposal.id}
                     className={`button text-xs h-9 px-4 flex items-center gap-1.5 ${
                       thresholdMet && !isBroadcast ? "button-primary" : "button-secondary"
                     } disabled:opacity-50`}
@@ -499,7 +591,7 @@ export function MultisigView() {
                     )}
                   </button>
 
-                  {connectedIsSigner && !selfApproved && !isBroadcast && (
+                  {isDemoMode && connectedIsSigner && !selfApproved && !isBroadcast && (
                     <button
                       onClick={() => rejectSigner(proposal.id)}
                       className="button button-secondary text-xs h-9 px-3 text-neutral-500 hover:text-red-600"
@@ -510,11 +602,11 @@ export function MultisigView() {
                 </div>
 
                 {/* Broadcast receipt */}
-                {isBroadcast && proposal.txHash && (
+                {(isBroadcast || isPending) && proposal.txHash && (
                   <div className="rounded-lg bg-neutral-900 text-white p-3.5 text-[11px] font-mono flex items-center justify-between gap-3">
-                    <span className="truncate">Combined envelope submitted · tx {proposal.txHash}</span>
+                    <span className="truncate">{isPending ? "Pending on Stellar · tx" : "Confirmed on Stellar · tx"} {proposal.txHash}</span>
                     <a
-                      href={`https://stellar.expert/explorer/testnet/tx/${proposal.txHash}`}
+                      href={`${process.env.NEXT_PUBLIC_STELLAR_NETWORK === "PUBLIC" ? "https://stellar.expert/explorer/public" : "https://stellar.expert/explorer/testnet"}/tx/${proposal.txHash}`}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-neutral-300 hover:text-white shrink-0"
@@ -547,7 +639,8 @@ export function MultisigView() {
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

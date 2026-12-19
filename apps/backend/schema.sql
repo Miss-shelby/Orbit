@@ -280,31 +280,6 @@ CREATE INDEX IF NOT EXISTS exchange_rates_pair_fetched_at_idx
 -- Backend-only: service role bypasses RLS, no public policy is defined.
 ALTER TABLE exchange_rates ENABLE ROW LEVEL SECURITY;
 
--- 10. Invoices Table
--- Stores billing invoices for merchant subscriptions, with cryptographic
--- verification signatures and PDF watermark data for document integrity.
-CREATE TABLE invoices (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    merchant_id UUID NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
-    invoice_id VARCHAR(255) NOT NULL UNIQUE,
-    amount NUMERIC NOT NULL,
-    currency VARCHAR(32) NOT NULL DEFAULT 'USDC',
-    status VARCHAR(50) NOT NULL DEFAULT 'pending', -- 'pending', 'paid', 'cancelled', 'expired'
-    merchant_address VARCHAR(255) NOT NULL,
-    timestamp TIMESTAMP WITH TIME ZONE NOT NULL,
-    verification_hash VARCHAR(64) NOT NULL, -- SHA-256 hex digest of invoice params
-    verification_status VARCHAR(50) NOT NULL DEFAULT 'verified', -- 'verified', 'tampered', 'invalid_signature'
-    pdf_watermark TEXT, -- Embedded watermark data (QR code + merchant info)
-    signed_pdf_url TEXT, -- URL to the signed PDF document
-    settled_at TIMESTAMP WITH TIME ZONE,
-    settlement_transaction VARCHAR(255),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
-CREATE INDEX idx_invoices_merchant_id ON invoices (merchant_id);
-CREATE INDEX idx_invoices_status ON invoices (status);
-CREATE INDEX idx_invoices_invoice_id ON invoices (invoice_id);
-
 -- 11. Tax Transactions Table
 -- {"claimed": false, "record": ...} with the existing record otherwise.
 -- An existing record is taken over only when it has expired, or when it belongs to
@@ -1173,3 +1148,17 @@ REVOKE ALL ON TABLE escrow_disputes FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON escrow_disputes TO service_role;
 
 
+
+-- 16. Merchant analytics challenges
+CREATE TABLE IF NOT EXISTS merchant_analytics_challenges (
+    id UUID PRIMARY KEY,
+    merchant_id UUID NOT NULL REFERENCES merchants(id) ON DELETE CASCADE,
+    wallet_address TEXT NOT NULL,
+    message TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS merchant_analytics_challenges_expiry_idx
+    ON merchant_analytics_challenges(expires_at);
+ALTER TABLE merchant_analytics_challenges ENABLE ROW LEVEL SECURITY;

@@ -1,26 +1,22 @@
 #!/usr/bin/env node
-// Captures the Orbit Soroban contract interface (#159) so the TypeScript SDK can be
-// generated from a single canonical ABI instead of hand-maintained ScVal code.
+// Rebuilds the Orbit Soroban contract ABI (#159, #416) from the interface spec that
+// soroban-sdk embeds in the compiled WASM, so the TypeScript SDK always matches the
+// contract source.
 //
-//   node scripts/inspect-contract.js [--wasm path/to/orbit_soroban.wasm]
+//   node scripts/inspect-contract.js [--wasm path/to/orbit_contract.wasm]
 //
-// Resolution order, and what the script does in each case:
-//
-//   1. A compiled WASM is present and the `stellar` CLI is on PATH: the CLI dumps
-//      the contract interface, and every ABI function is confirmed to be an actual
-//      WASM export. The ABI metadata (wasm hash / Stellar SDK version) is refreshed.
-//   2. The WASM or CLI is missing: the checked-in ABI is kept as the source of truth
-//      and a warning is printed. This keeps SDK generation reproducible on machines
-//      (and CI runners) without a Rust/Soroban toolchain.
+// Fails when the WASM is missing: CI relies on this to detect a stale ABI. The output
+// holds nothing that depends on the compiler build (such as a WASM hash), so the same
+// contract source always gives the same file.
 //
 // Run `npm run generate:contract-sdk` afterwards to emit packages/contract-sdk.
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
-const { spawnSync } = require('child_process');
+const { contract } = require('@stellar/stellar-sdk');
 
 const ROOT = path.resolve(__dirname, '../../..');
-const DEFAULT_WASM = path.resolve(ROOT, 'contracts/soroban/target/wasm32v1-none/release/orbit_soroban.wasm');
+const CONTRACT_DIR = path.resolve(ROOT, 'contracts/soroban');
+const DEFAULT_WASM = path.resolve(CONTRACT_DIR, 'target/wasm32v1-none/release/orbit_contract.wasm');
 const ABI_PATH = path.resolve(__dirname, '../abi/orbit_soroban.abi.json');
 
 const readArgs = () => {
@@ -28,106 +24,105 @@ const readArgs = () => {
     return { wasmPath: index >= 0 ? path.resolve(process.argv[index + 1]) : DEFAULT_WASM };
 };
 
-const hasStellarCli = () => {
-    const probe = spawnSync('stellar', ['--version'], { encoding: 'utf8' });
-    return probe.status === 0 ? (probe.stdout || '').trim() : null;
+const SCALARS = {
+    scSpecTypeAddress: 'address',
+    scSpecTypeBool: 'bool',
+    scSpecTypeBytes: 'bytes',
+    scSpecTypeI128: 'i128',
+    scSpecTypeString: 'string',
+    scSpecTypeSymbol: 'symbol',
+    scSpecTypeU32: 'u32',
+    scSpecTypeU64: 'u64',
+    scSpecTypeVoid: 'void',
 };
 
-// The `stellar` CLI has changed subcommands across releases; try the current
-// interface dump first and fall back to the older `contract inspect`.
-const dumpInterface = (wasmPath) => {
-    const attempts = [
-        ['contract', 'info', 'interface', '--wasm', wasmPath],
-        ['contract', 'inspect', '--wasm', wasmPath],
-    ];
-    for (const args of attempts) {
-        const result = spawnSync('stellar', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-        if (result.status === 0 && (result.stdout || '').trim()) {
-            return { command: `stellar ${args.join(' ')}`, output: result.stdout };
-        }
+const typeName = (type) => {
+    if (SCALARS[type.type]) return SCALARS[type.type];
+    switch (type.type) {
+        case 'scSpecTypeBytesN': return `bytes<${type.bytesN.n}>`;
+        case 'scSpecTypeVec': return `vec<${typeName(type.vec.elementType)}>`;
+        case 'scSpecTypeOption': return `option<${typeName(type.option.valueType)}>`;
+        case 'scSpecTypeTuple': return `tuple<${type.tuple.valueTypes.map(typeName).join(',')}>`;
+        // The host returns the Ok value; an Err surfaces as a failed invocation.
+        case 'scSpecTypeResult': return typeName(type.result.okType);
+        case 'scSpecTypeUdt': return String(type.udt.name);
+        default: throw new Error(`Unsupported contract type: ${type.type}`);
     }
-    return null;
 };
 
-// Extracts exported function names from either the JSON (`{"functions":[{name}]}`
-// or `[{name}]`) or the textual interface representation emitted by the CLI.
-const extractExportedFunctions = (output) => {
-    const names = new Set();
+const toField = ({ name, type }) => ({ name: String(name), type: typeName(type) });
+const byName = (a, b) => (a.name < b.name ? -1 : 1);
 
-    const trimmed = output.trim();
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-        try {
-            const parsed = JSON.parse(trimmed);
-            const entries = Array.isArray(parsed) ? parsed : parsed.functions ?? parsed.exports ?? [];
-            for (const entry of entries) {
-                const name = typeof entry === 'string' ? entry : entry?.name ?? entry?.func;
-                if (name) names.add(name);
-            }
-            if (names.size > 0) return names;
-        } catch {
-            // Not JSON after all; fall through to the text scan.
-        }
+// ponytail: the spec does not say whether a function writes, so this relies on the
+// contract's get_/is_ naming. Annotate here if a getter ever needs to mutate.
+const isMutating = (name) => !/^(get|is)_/.test(name);
+
+const buildAbi = (wasm, sorobanSdk) => {
+    const spec = contract.Spec.fromWasm(wasm);
+    const structDefs = new Map();
+    const unionNames = new Set();
+    for (const entry of spec.entries) {
+        if (entry.type === 'scSpecEntryUdtStructV0') structDefs.set(String(entry.udtStructV0.name), entry.udtStructV0);
+        if (entry.type === 'scSpecEntryUdtUnionV0') unionNames.add(String(entry.udtUnionV0.name));
     }
 
-    for (const match of output.matchAll(/"name"\s*:\s*"([a-z0-9_]+)"/gi)) names.add(match[1]);
-    for (const match of output.matchAll(/\bfn\s+([a-z0-9_]+)/gi)) names.add(match[1]);
-    return names;
+    const functions = spec.funcs().map((fn) => {
+        const output = fn.outputs.length > 0 ? typeName(fn.outputs[0]) : 'void';
+        return {
+            name: String(fn.name),
+            mutating: isMutating(String(fn.name)),
+            inputs: fn.inputs.map(toField),
+            output: output === 'void' ? null : { type: output },
+        };
+    }).sort(byName);
+
+    // Keep only the types callers can see; the rest describe contract storage.
+    const structs = {};
+    const unions = new Set();
+    const visit = (type) => {
+        for (const name of type.match(/[A-Z]\w*/g) ?? []) {
+            if (unionNames.has(name)) unions.add(name);
+            else if (structDefs.has(name)) {
+                if (structs[name]) continue;
+                // Spec fields are already in the sorted order the host requires of map keys.
+                structs[name] = { fields: structDefs.get(name).fields.map(toField) };
+                structs[name].fields.forEach((field) => visit(field.type));
+            } else throw new Error(`Unsupported contract type: ${name}`);
+        }
+    };
+    for (const fn of functions) {
+        fn.inputs.forEach((input) => visit(input.type));
+        if (fn.output) visit(fn.output.type);
+    }
+
+    return {
+        contract: 'orbit_soroban',
+        wasm: path.relative(ROOT, DEFAULT_WASM),
+        generatedBy: 'apps/backend/scripts/inspect-contract.js',
+        sorobanSdk,
+        structs: Object.fromEntries(Object.entries(structs).sort(([a], [b]) => (a < b ? -1 : 1))),
+        unions: [...unions].sort(),
+        functions,
+    };
 };
 
-const sha256 = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
-
-const loadAbi = () => JSON.parse(fs.readFileSync(ABI_PATH, 'utf8'));
+const readSorobanSdkVersion = () =>
+    fs.readFileSync(path.join(CONTRACT_DIR, 'Cargo.toml'), 'utf8').match(/^soroban-sdk\s*=\s*"([^"]+)"/m)[1];
 
 const main = () => {
     const { wasmPath } = readArgs();
-    const abi = loadAbi();
-    const abiFunctions = new Set(abi.functions.map((fn) => fn.name));
-
     if (!fs.existsSync(wasmPath)) {
-        console.warn(`[inspect-contract] WASM not found at ${path.relative(ROOT, wasmPath)}.`);
-        console.warn('[inspect-contract] Keeping the checked-in ABI as the SDK source of truth.');
-        console.warn('[inspect-contract] Build the contract (cd contracts/soroban && stellar contract build) to refresh it.');
-        return;
-    }
-
-    const sdkVersion = hasStellarCli();
-    if (!sdkVersion) {
-        console.warn('[inspect-contract] The `stellar` CLI is not on PATH. Keeping the checked-in ABI.');
-        console.warn('[inspect-contract] Install it from https://developers.stellar.org to verify against the compiled WASM.');
-        return;
-    }
-
-    const dump = dumpInterface(wasmPath);
-    if (!dump) {
-        console.warn('[inspect-contract] Could not read the contract interface from the WASM. Keeping the checked-in ABI.');
-        return;
-    }
-
-    const exported = extractExportedFunctions(dump.output);
-    const missing = [...abiFunctions].filter((name) => !exported.has(name));
-    const extra = [...exported].filter((name) => !abiFunctions.has(name));
-
-    if (missing.length > 0) {
-        console.error(`[inspect-contract] ABI references functions missing from the compiled WASM: ${missing.join(', ')}`);
-        console.error('[inspect-contract] Rebuild the contract and re-run this script.');
+        console.error(`[inspect-contract] WASM not found at ${wasmPath}.`);
+        console.error('[inspect-contract] Build it first: cd contracts/soroban && cargo build --locked --target wasm32v1-none --release');
         process.exitCode = 1;
         return;
     }
 
-    if (extra.length > 0) {
-        console.warn(`[inspect-contract] The WASM exports functions absent from the ABI: ${extra.join(', ')}`);
-        console.warn('[inspect-contract] Add them to apps/backend/abi/orbit_soroban.abi.json to expose them in the SDK.');
-    }
-
-    abi.wasm = path.relative(ROOT, wasmPath);
-    abi.wasmSha256 = sha256(fs.readFileSync(wasmPath));
-    abi.sorobanSdk = sdkVersion.replace(/^stellar\s+/i, '').trim();
+    const abi = buildAbi(fs.readFileSync(wasmPath), readSorobanSdkVersion());
     fs.writeFileSync(ABI_PATH, JSON.stringify(abi, null, 2) + '\n');
-
-    console.log(`[inspect-contract] Verified ${abi.functions.length} functions against ${path.relative(ROOT, wasmPath)}.`);
-    console.log(`[inspect-contract] Updated ${path.relative(ROOT, ABI_PATH)}.`);
+    console.log(`[inspect-contract] Wrote ${path.relative(ROOT, ABI_PATH)} (${abi.functions.length} functions, ${Object.keys(abi.structs).length} structs).`);
 };
 
 if (require.main === module) main();
 
-module.exports = { extractExportedFunctions, DEFAULT_WASM, ABI_PATH };
+module.exports = { buildAbi, DEFAULT_WASM, ABI_PATH };

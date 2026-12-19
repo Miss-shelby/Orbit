@@ -9,7 +9,8 @@ import { useAuth } from "@/lib/auth-context";
 
 export default function GetStartedPage() {
   const router = useRouter();
-  const { signUp } = useAuth();
+  const { signUp, signInWithWallet } = useAuth();
+  const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,11 +25,9 @@ export default function GetStartedPage() {
     setErrorMsg("");
     setIsSubmitting(true);
 
-    const res = await signUp({
-      email,
-      password,
-      businessName,
-    });
+    const res = isDemoMode
+      ? await signUp({ email, password, businessName })
+      : await signInWithWallet(undefined, "freighter", businessName);
 
     if (!res.success) {
       setErrorMsg(res.error || "Failed to create account.");
@@ -113,7 +112,7 @@ export default function GetStartedPage() {
           >
             <div className="auth-header">
               <h1>Create your merchant account</h1>
-              <p>Get started with Orbit. No credit card required.</p>
+              <p>{isDemoMode ? "Get started with Orbit. No credit card required." : "Create your merchant account by signing a wallet challenge."}</p>
             </div>
 
             {errorMsg && <div className="auth-error">{errorMsg}</div>}
@@ -135,35 +134,34 @@ export default function GetStartedPage() {
                 />
               </div>
 
-              <div className="form-group">
-                <label className="form-label" htmlFor="email">
-                  Work Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  required
-                  placeholder="alex@yourcompany.com"
-                  className="form-input"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="password">
-                  Password
-                </label>
-                <input
-                  id="password"
-                  type="password"
-                  required
-                  placeholder="Create a secure password"
-                  className="form-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
+              {isDemoMode && (
+                <>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="email">Work Email</label>
+                    <input
+                      id="email"
+                      type="email"
+                      required
+                      placeholder="alex@yourcompany.com"
+                      className="form-input"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="password">Password</label>
+                    <input
+                      id="password"
+                      type="password"
+                      required
+                      placeholder="Create a secure password"
+                      className="form-input"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
 
               <button
                 type="submit"
@@ -172,10 +170,10 @@ export default function GetStartedPage() {
                 style={{ width: "100%", height: "46px" }}
               >
                 {isSubmitting ? (
-                  "Setting up account..."
+                  isDemoMode ? "Setting up account..." : "Connecting wallet..."
                 ) : (
                   <span className="flex items-center justify-center gap-2">
-                    Create Merchant Account <ArrowRight size={15} />
+                    {isDemoMode ? "Create Merchant Account" : "Connect Freighter"} <ArrowRight size={15} />
                   </span>
                 )}
               </button>

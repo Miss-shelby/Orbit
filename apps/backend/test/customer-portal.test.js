@@ -111,7 +111,7 @@ describe('Customer portal challenge and session (#74)', () => {
         const token = portal.signSession(ALICE, sid, 1000, SESSION_SECRET);
         expect(portal.verifySession(token, 1200, SESSION_SECRET)?.sub).toBe(ALICE);
         expect(portal.verifySession(token, 1901, SESSION_SECRET)).toBeNull();
-        expect(portal.verifySession(token.slice(0, -1) + 'Z', 1001, SESSION_SECRET)).toBeNull();
+        expect(portal.verifySession(token.slice(0, -43) + 'A'.repeat(43), 1001, SESSION_SECRET)).toBeNull();
         delete process.env.CUSTOMER_PORTAL_JWT_SECRET;
         expect(() => portal.signSession(ALICE, sid)).toThrow('CUSTOMER_PORTAL_JWT_SECRET');
     });

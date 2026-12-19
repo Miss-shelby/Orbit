@@ -198,7 +198,7 @@ describe('Dispute Alert Processor & Notification Engine', () => {
         expect(delivery.body.contract_id).toBe('CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75');
         expect(delivery.body.disputed_balance).toBe('1500.00');
         expect(delivery.headers['X-Orbit-Event']).toBe('dispute.opened');
-        expect(delivery.headers['X-Orbit-Signature']).toMatch(/^t=\d+,v1=[0-9a-f]{64}$/);
+        expect(delivery.headers['X-Orbit-Signature']).toMatch(/^t=\d+(,n=[0-9a-f-]+)?,v1=[0-9a-f]{64}$/);
 
         // Verify HMAC signature validity using the webhook secret
         const isValidSignature = verifyTimestampedSignature(

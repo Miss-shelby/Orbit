@@ -1,6 +1,8 @@
 import type { PayrollRecipient } from "../components/dashboard/dashboard-types";
 
-export type Contractor = Pick<PayrollRecipient, "name" | "role" | "walletAddress" | "amount">;
+export type Contractor = Pick<PayrollRecipient, "name" | "role" | "walletAddress" | "amount"> & {
+  id?: string;
+};
 const SCALE = 10_000_000n;
 
 export function parsePayrollAmount(value: string): number | null {

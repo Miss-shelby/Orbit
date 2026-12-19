@@ -2,7 +2,7 @@
 
 import { PriceDisplay } from "@/components/ui/price-display";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Plus,
   Package,
@@ -35,6 +35,9 @@ import {
   createPlanMigrationCampaign,
   evaluatePlanLifecyclePolicy,
 } from "@/lib/plan-migration";
+import { useAuth } from "@/lib/auth-context";
+import { isDemoModeSession } from "@/lib/demo-mode";
+import { fetchPlans } from "@/lib/api";
 
 export const INITIAL_PLANS: SubscriptionPlan[] = [
   {
@@ -87,9 +90,51 @@ const INITIAL_CAMPAIGN: PlanMigrationCampaign = (() => {
   );
 })();
 
-export function PlansView() {
+interface PlansViewProps {
+  plans?: SubscriptionPlan[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  onPlanCreated?: (plan: SubscriptionPlan) => void;
+}
+
+export function PlansView({
+  plans: externalPlans,
+  loading: externalLoading = false,
+  error: externalError = null,
+  onRetry,
+  onPlanCreated,
+}: PlansViewProps = {}) {
   const t = useTranslations("Tables");
-  const [plans, setPlans] = useState<SubscriptionPlan[]>(INITIAL_PLANS);
+  const { user } = useAuth();
+  const isDemoMode = isDemoModeSession(user?.id);
+  const [internalPlans, setInternalPlans] = useState<SubscriptionPlan[]>(() =>
+    isDemoMode ? INITIAL_PLANS : []
+  );
+  const [internalLoading, setInternalLoading] = useState(false);
+  const [internalError, setInternalError] = useState<string | null>(null);
+  const plans = externalPlans ?? internalPlans;
+  const loading = externalPlans !== undefined ? externalLoading : internalLoading;
+  const error = externalPlans !== undefined ? externalError : internalError;
+
+  useEffect(() => {
+    if (externalPlans !== undefined || isDemoMode) return;
+    const controller = new AbortController();
+    setInternalLoading(true);
+    setInternalError(null);
+    fetchPlans(controller.signal)
+      .then((loaded) => setInternalPlans(loaded))
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setInternalError(err instanceof Error ? err.message : "Failed to load plans");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setInternalLoading(false);
+      });
+    return () => controller.abort();
+  }, [externalPlans, isDemoMode]);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedPlanForEmbed, setSelectedPlanForEmbed] =
@@ -97,9 +142,9 @@ export function PlansView() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Plan Migration & Bulk Subscriber Tier Transfer (#183)
-  const [campaigns, setCampaigns] = useState<PlanMigrationCampaign[]>([
-    INITIAL_CAMPAIGN,
-  ]);
+  const [campaigns, setCampaigns] = useState<PlanMigrationCampaign[]>(() =>
+    isDemoMode ? [INITIAL_CAMPAIGN] : []
+  );
   const [isMigrationWizardOpen, setIsMigrationWizardOpen] = useState(false);
   const [wizardLegacyPlanId, setWizardLegacyPlanId] = useState<
     string | undefined
@@ -113,7 +158,11 @@ export function PlansView() {
   );
 
   const handleCreatePlan = (newPlan: SubscriptionPlan) => {
-    setPlans((prev) => [newPlan, ...prev]);
+    if (onPlanCreated) {
+      onPlanCreated(newPlan);
+    } else {
+      setInternalPlans((prev) => [newPlan, ...prev]);
+    }
   };
 
   const handleCreateMigrationCampaign = ({
@@ -123,7 +172,7 @@ export function PlansView() {
     campaign: PlanMigrationCampaign;
     updatedLegacyPlan: SubscriptionPlan;
   }) => {
-    setPlans((prev) =>
+    setInternalPlans((prev) =>
       prev.map((p) => (p.id === updatedLegacyPlan.id ? updatedLegacyPlan : p))
     );
     setCampaigns((prev) => [
@@ -266,7 +315,24 @@ export function PlansView() {
 
       {/* 4. Plans Table */}
       <div className="rounded-xl border border-black/10 bg-white overflow-hidden shadow-xs">
-        {filteredPlans.length > 0 ? (
+        {loading ? (
+          <div className="p-10 text-center text-xs text-neutral-500" role="status">
+            Loading plans…
+          </div>
+        ) : error ? (
+          <div className="p-10 text-center text-xs text-red-700" role="alert">
+            <p className="mb-3">{error}</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="px-3 py-1.5 rounded-lg border border-black/15 text-black font-semibold hover:bg-neutral-50"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        ) : filteredPlans.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-neutral-50/80 border-b border-black/10 text-neutral-500 uppercase tracking-wider font-semibold text-[10px]">

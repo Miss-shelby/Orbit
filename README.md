@@ -198,6 +198,8 @@ npm run dev:backend      # Merchant API on http://localhost:3001
 cd packages/checkout-widget && npm install && npm run dev   # widget on http://localhost:5173
 ```
 
+Want to see all three MVP flows (subscribe, pull, batch payroll) end to end on testnet? Follow the [Demo Walkthrough](docs/DEMO_WALKTHROUGH.md).
+
 ---
 
 ## Table of Contents

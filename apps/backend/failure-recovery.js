@@ -1,9 +1,10 @@
+const { sendServerError } = require('./server-error');
 function registerFailureRecoveryRoutes(app, getSupabase, authenticateMerchant) {
     app.get('/admin/failures', authenticateMerchant, async (req, res) => {
         const supabase = getSupabase();
         if (!supabase) return res.status(500).json({ error: 'Supabase client not initialized' });
         const { data, error } = await supabase.from('webhook_deliveries').select('*, webhooks(url)').eq('merchant_id', req.merchant.id).eq('status', 'failed').order('created_at', { ascending: false });
-        if (error) return res.status(500).json({ error: error.message });
+        if (error) return sendServerError(res, error);
         res.json({ failures: data || [] });
     });
     app.post('/admin/failures/:id/retry', authenticateMerchant, async (req, res) => {

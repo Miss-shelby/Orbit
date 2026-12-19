@@ -26,6 +26,8 @@ import { AnalyticsRange, MerchantAnalytics, getAnalyticsChallenge, verifyAnalyti
   fetchMerchantAnalytics, formatRawUsdc, plotVerifiedRevenue } from "@/lib/merchant-analytics";
 import { DashboardTab, NetworkId, NETWORKS } from "../dashboard-types";
 import { TreasuryBalances } from "../treasury-balances";
+import { fetchChurnSurveys, type ApiChurnSurveyResponse } from "@/lib/api";
+import { isDemoModeSession } from "@/lib/demo-mode";
 
 interface OverviewViewProps {
   user: MerchantUser;
@@ -144,22 +146,40 @@ const session = await verifyAnalyticsSignature(
     return (Number((later - earlier) * 10000n / earlier) / 100).toFixed(1);
   }, [chartPoints]);
 
-  // Aggregated Customer Churn Analytics & Survey Metrics (#249)
+  // Aggregated Customer Churn Analytics & Survey Metrics (#249, #402)
+  const isDemoMode = isDemoModeSession(user?.id);
+  const [apiChurnResponses, setApiChurnResponses] = useState<ApiChurnSurveyResponse[]>([]);
+
+  useEffect(() => {
+    if (isDemoMode) return;
+    const controller = new AbortController();
+    fetchChurnSurveys(controller.signal)
+      .then((rows) => setApiChurnResponses(rows))
+      .catch(() => {
+        if (!controller.signal.aborted) setApiChurnResponses([]);
+      });
+    return () => controller.abort();
+  }, [isDemoMode, user?.id]);
+
   const churnData = useMemo(() => {
     let responses: { reason: string; retention_accepted: boolean }[] = [];
-    if (typeof window !== "undefined") {
+    const counts: Record<string, number> = isDemoMode
+      ? {
+          "Too expensive": 19,
+          "Missing features": 12,
+          "Temporary project paused": 7,
+          "Switched providers": 5,
+        }
+      : {};
+
+    if (isDemoMode && typeof window !== "undefined") {
       try {
         const stored = JSON.parse(localStorage.getItem("orbit_churn_survey_responses") || "[]");
         if (Array.isArray(stored)) responses = stored;
       } catch {}
+    } else if (!isDemoMode) {
+      responses = apiChurnResponses;
     }
-
-    const counts: Record<string, number> = {
-      "Too expensive": 19,
-      "Missing features": 12,
-      "Temporary project paused": 7,
-      "Switched providers": 5,
-    };
 
     responses.forEach((r) => {
       if (r.reason && typeof r.reason === "string") {
@@ -177,11 +197,11 @@ const session = await verifyAnalyticsSignature(
       .sort((a, b) => b.count - a.count);
 
     return {
-      monthlyChurnRate: 2.4,
+      monthlyChurnRate: isDemoMode ? 2.4 : 0,
       breakdown,
       totalResponses: total,
     };
-  }, []);
+  }, [isDemoMode, apiChurnResponses]);
 
   return (
     <div className="space-y-8">

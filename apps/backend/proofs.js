@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 const crypto = require('crypto');
 const { z } = require('zod');
 
@@ -360,7 +361,7 @@ function registerProofRoutes(app, { getPrimarySupabase, authenticateMerchant }) 
             });
         } catch (err) {
             console.error('Error generating MRR attestation:', err);
-            return res.status(500).json({ error: err.message || 'MRR attestation generation failed' });
+            return sendServerError(res, err, 'mrr attestation');
         }
     });
 
@@ -395,7 +396,7 @@ function registerProofRoutes(app, { getPrimarySupabase, authenticateMerchant }) 
             });
         } catch (err) {
             console.error('Error verifying proof:', err);
-            return res.status(500).json({ valid: false, error: err.message || 'Proof verification failed' });
+            return sendServerError(res, err, 'proof verification');
         }
     });
 }

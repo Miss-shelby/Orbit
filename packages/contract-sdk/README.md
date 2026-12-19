@@ -19,21 +19,20 @@ build step); `@stellar/stellar-sdk` is the only runtime dependency.
 
 ## Regenerating
 
-The canonical ABI lives at `apps/backend/abi/orbit_soroban.abi.json`. After a
-contract change:
+Run this after changing a contract entrypoint or type, from the repository root
+(needs `npm ci` in `apps/backend` once):
 
 ```bash
-# 1. Optional: verify the ABI against a locally compiled WASM.
-#    Without a WASM/Stellar CLI this keeps the checked-in ABI and warns.
-cd apps/backend && npm run inspect-contract
-
-# 2. Regenerate the typed client and the ABI mirror.
-cd apps/backend && npm run generate:contract-sdk
+(cd contracts/soroban && cargo build --locked --target wasm32v1-none --release)
+(cd packages/contract-sdk && npm run inspect && npm run generate)
 ```
 
-`generate:contract-sdk` reads the ABI, writes
-`packages/contract-sdk/src/generated/orbit-contract.ts`, and refreshes the ABI
-mirror under this package. Commit both outputs alongside the ABI change.
+`inspect` rebuilds `apps/backend/abi/orbit_soroban.abi.json` from the compiled
+contract. `generate` writes `src/generated/orbit-contract.ts` and the ABI mirror
+from it. Commit all three files with the contract change: the contract CI
+workflow repeats these steps and fails if the result differs.
+
+Functions named `get_*` or `is_*` are generated as read-only calls.
 
 ## Usage
 

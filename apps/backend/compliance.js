@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 const { z } = require('zod');
 
 const exportQuery = z.object({
@@ -24,7 +25,7 @@ function registerComplianceRoutes(app, getSupabase, authenticateMerchant) {
                 const csv = [columns.join(','), ...rows.map((row) => columns.map((key) => JSON.stringify(row[key] ?? '')).join(','))].join('\n');
                 res.type('text/csv').attachment(`orbit-tax-${parsed.data.year}.csv`).send(csv);
             } else res.json({ year: parsed.data.year, records: data || [] });
-        } catch (err) { res.status(500).json({ error: err.message }); }
+        } catch (err) { sendServerError(res, err); }
     });
 }
 

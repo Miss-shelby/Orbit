@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 const { z } = require('zod');
 
 // Default cadence matches the original fixed schedule: Day 1 / 3 / 5 / 7.
@@ -134,7 +135,7 @@ function registerDunningWorkflowRoutes(app, getSupabase, authenticateMerchant) {
                 updated_at: saved?.updated_at || null,
                 placeholders: PLACEHOLDERS,
             });
-        } catch (err) { res.status(500).json({ error: err.message }); }
+        } catch (err) { sendServerError(res, err); }
     });
 
     app.put('/dunning/workflow', authenticateMerchant, async (req, res) => {
@@ -153,7 +154,7 @@ function registerDunningWorkflowRoutes(app, getSupabase, authenticateMerchant) {
                 .single();
             if (error) throw error;
             res.json({ steps: data.steps, updated_at: data.updated_at, is_default: false });
-        } catch (err) { res.status(500).json({ error: err.message }); }
+        } catch (err) { sendServerError(res, err); }
     });
 
     app.get('/dunning/analytics', authenticateMerchant, async (req, res) => {
@@ -168,7 +169,7 @@ function registerDunningWorkflowRoutes(app, getSupabase, authenticateMerchant) {
             if (error) throw error;
             const rows = (data || []).map((sub) => ({ ...sub, usdc_amount: sub.plans?.usdc_amount }));
             res.json({ funnel: computeRecoveryFunnel(rows) });
-        } catch (err) { res.status(500).json({ error: err.message }); }
+        } catch (err) { sendServerError(res, err); }
     });
 }
 

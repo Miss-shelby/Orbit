@@ -343,5 +343,19 @@
       "cooldown": "Um lembrete já foi enviado nas últimas 24 horas.",
       "dismiss": "Fechar"
     }
+  },
+  "RetentionView": {
+    "title": "Retenção de coortes",
+    "subtitle": "Retenção de fim de mês com base no histórico imutável do ciclo de vida do assinante. O status atual nunca é projetado retroativamente.",
+    "planIdLabel": "ID do plano",
+    "allPlansPlaceholder": "Todos os planos",
+    "acquiredAfterLabel": "Adquirido após",
+    "acquiredBeforeLabel": "Adquirido antes",
+    "loadingHistory": "Carregando histórico…",
+    "cohortColumn": "Coorte",
+    "acquiredColumn": "Adquiridos",
+    "noCohorts": "Nenhuma coorte corresponde a estes filtros.",
+    "drilldownTitle": "Detalhamento de churn",
+    "noChurnedWallets": "Nenhuma carteira cancelada nesta célula."
   }
 }

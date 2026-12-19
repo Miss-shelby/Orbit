@@ -1215,7 +1215,14 @@ export function SubscribersView() {
                   return (
                     <tr
                       key={sub.id}
+                      tabIndex={0}
                       onClick={() => handleOpenDrawer(sub)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleOpenDrawer(sub);
+                        }
+                      }}
                       className={`hover:bg-neutral-50/70 transition-colors cursor-pointer group ${
                         isSelected ? "bg-neutral-50/80" : ""
                       }`}
@@ -1232,7 +1239,7 @@ export function SubscribersView() {
 
                       {/* Customer Address & Copy */}
                       <td className="py-4 px-4">
-                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${
                               isCancelled

@@ -206,10 +206,52 @@ export function TaxComplianceView() {
     setTimeout(() => setCopiedKey(null), 1500);
   };
 
-  // Year to date calculations
+  // Year to date calculations (real disbursements outside demo mode)
+  const [disbursements, setDisbursements] = useState<SettledBatchDisbursement[]>([]);
+  const [disbursementsLoading, setDisbursementsLoading] = useState(false);
+  const [disbursementsError, setDisbursementsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const isDemo =
+      process.env.NEXT_PUBLIC_DEMO_MODE === "true" ||
+      (typeof window !== "undefined" && !localStorage.getItem("orbit_auth_token"));
+    if (isDemo) {
+      setDisbursements(SAMPLE_DISBURSEMENTS);
+      setDisbursementsError(null);
+      setDisbursementsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDisbursementsLoading(true);
+    setDisbursementsError(null);
+    import("@/lib/api")
+      .then(({ fetchSettledDisbursements }) => fetchSettledDisbursements(selectedYear))
+      .then((rows) => {
+        if (!cancelled) {
+          setDisbursements(rows as unknown as SettledBatchDisbursement[]);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setDisbursements([]);
+          setDisbursementsError(
+            err instanceof Error ? err.message : "Failed to load settled payouts"
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDisbursementsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedYear]);
+
   const ytdSummaries = useMemo(() => {
-    return calculateYearToDateSummaries(SAMPLE_DISBURSEMENTS, contractors, selectedYear);
-  }, [contractors, selectedYear]);
+    return calculateYearToDateSummaries(disbursements, contractors, selectedYear);
+  }, [disbursements, contractors, selectedYear]);
 
   // Filtered summaries
   const filteredSummaries = useMemo(() => {

@@ -9,7 +9,8 @@ import { useAuth } from "@/lib/auth-context";
 
 export default function SignInPage() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, signInWithWallet } = useAuth();
+  const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
   const [email, setEmail] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -23,7 +24,9 @@ export default function SignInPage() {
     setErrorMsg("");
     setIsSubmitting(true);
 
-    const res = await signIn(email, password, companyName);
+    const res = isDemoMode
+      ? await signIn(email, password, companyName)
+      : await signInWithWallet(undefined, "freighter", companyName);
     if (!res.success) {
       setErrorMsg(res.error || "Failed to sign in.");
       setIsSubmitting(false);
@@ -47,13 +50,15 @@ export default function SignInPage() {
         >
           <div className="auth-header text-center">
             <h1>Sign in to Orbit</h1>
-            <p>Access your merchant control center and vaults.</p>
+            <p>{isDemoMode ? "Access your merchant control center and vaults." : "Authenticate securely with your merchant Stellar wallet."}</p>
           </div>
 
           {errorMsg && <div className="auth-error">{errorMsg}</div>}
           {successMsg && <div className="auth-success">{successMsg}</div>}
 
           <form onSubmit={handleSubmit} className="auth-form">
+            {isDemoMode ? (
+              <>
             <div className="form-group">
               <label className="form-label" htmlFor="email">
                 Work Email
@@ -99,6 +104,20 @@ export default function SignInPage() {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
+              </>
+            ) : (
+              <div className="form-group">
+                <label className="form-label" htmlFor="company">Company or Project Name (optional)</label>
+                <input
+                  id="company"
+                  type="text"
+                  placeholder="e.g. MailKit Inc."
+                  className="form-input"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                />
+              </div>
+            )}
 
             <button
               type="submit"
@@ -107,10 +126,10 @@ export default function SignInPage() {
               style={{ width: "100%", height: "46px" }}
             >
               {isSubmitting ? (
-                "Signing in..."
+                isDemoMode ? "Signing in..." : "Connecting wallet..."
               ) : (
                 <span className="flex items-center justify-center gap-2">
-                  Sign in to Dashboard <ArrowRight size={15} />
+                  {isDemoMode ? "Sign in to Dashboard" : "Sign in with Freighter"} <ArrowRight size={15} />
                 </span>
               )}
             </button>

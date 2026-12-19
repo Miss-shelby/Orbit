@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run && node --test test/webhook-ssl-monitor.test.js",
     "test:fuzz": "vitest run test/contract-fuzz.test.js",
     "create-api-key": "node scripts/create-api-key.js",
     "inspect-contract": "node scripts/inspect-contract.js",
@@ -27,7 +27,7 @@
     "cors": "^2.8.6",
     "dataloader": "^2.2.3",
     "dotenv": "^17.4.2",
-    "express": "^5.2.1",
+    "express": "^5.3.0",
     "graphql": "^16.14.2",
     "ioredis": "^5.11.1",
     "pdfkit": "^0.20.2",
@@ -46,5 +46,8 @@
   },
   "optionalDependencies": {
     "@rolldown/binding-linux-x64-gnu": "^1.2.14"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

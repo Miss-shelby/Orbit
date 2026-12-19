@@ -404,7 +404,8 @@ fn test_milestone_dispute_bond_frivolous_penalty_forfeits_to_counterparty() {
 
     // Arbiter resolves dispute with frivolous = true (employer gets 500, contractor 100).
     // Frivolous penalty: bond (30) is forfeited to employer (counterparty).
-    f.orbit.resolve_dispute_with_ruling(&arbiter, &id, &500, &100, &true);
+    f.orbit
+        .resolve_dispute_with_ruling(&arbiter, &id, &500, &100, &true);
 
     // Employer gets: initial 999_000 + 500 split + 30 forfeited bond = 999_530
     assert_eq!(f.token_client.balance(&f.user), 999_530);
@@ -431,7 +432,10 @@ fn test_milestone_dispute_rejects_when_bond_balance_is_insufficient() {
     // Neither milestone approved yet, contractor has 0 tokens
     assert_eq!(f.token_client.balance(&contractor), 0);
     // Attempting dispute requires 5% of 1000 = 50 tokens, so it fails due to lack of balance
-    assert!(f.orbit.try_dispute_milestone_escrow(&contractor, &id).is_err());
+    assert!(f
+        .orbit
+        .try_dispute_milestone_escrow(&contractor, &id)
+        .is_err());
 }
 
 // ---------------------------------------------------------------------------

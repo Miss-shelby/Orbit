@@ -2,12 +2,19 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import app from '../index.js';
 import { calculateDiscount, couponIsValid, couponUnavailableReason } from '../coupons.js';
-import { makeApiKey } from './helpers.js';
+import { Keypair } from '@stellar/stellar-sdk';
+import { makeApiKey, makeWalletProof } from './helpers.js';
 
 const merchantId = '7f8b9a10-b2c3-4d5e-a6f7-112233445566';
 const planId = 'e0b8e99b-5136-4d1d-9351-91a5db4fb056';
 const otherMerchant = '4c4de2b4-7c2b-47ab-95ea-759d88911472';
-const wallet = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+const customer = Keypair.random();
+const wallet = customer.publicKey();
+const proveWallet = async () => {
+    const { proof, row } = await makeWalletProof(customer, planId);
+    tables.customer_portal_challenges = chain(row);
+    return proof;
+};
 const original = { id: planId, merchant_id: merchantId, currency: 'USDC', usdc_amount: 290000000 };
 const coupon = { id: 'd494d3bd-9655-4e64-8500-8c9dcd903e4f', merchant_id: merchantId,
     code: 'WELCOME20', discount_type: 'percent', discount_value: 20,
@@ -15,7 +22,7 @@ const coupon = { id: 'd494d3bd-9655-4e64-8500-8c9dcd903e4f', merchant_id: mercha
 
 function chain(final) {
     const query = {};
-    for (const name of ['select', 'eq', 'order', 'update', 'insert']) query[name] = vi.fn(() => query);
+    for (const name of ['select', 'eq', 'is', 'gt', 'order', 'update', 'insert']) query[name] = vi.fn(() => query);
     query.maybeSingle = vi.fn(async () => ({ data: final, error: null }));
     query.single = vi.fn(async () => ({ data: final, error: null }));
     // Awaited by writeAuditLog: it returns { error } through a thenable Supabase builder.
@@ -105,7 +112,7 @@ describe('Coupon merchant management and checkout', () => {
         app.locals.supabase.rpc.mockResolvedValueOnce({ data: subscription, error: null });
         plansQuery.single.mockResolvedValueOnce({ data: { merchant_id: null }, error: null });
         const response = await request(app).post('/subscriptions').send({ plan_id: planId,
-            customer_wallet_address: wallet, coupon_code: 'welcome20' });
+            customer_wallet_address: wallet, coupon_code: 'welcome20', wallet_proof: await proveWallet() });
         expect(response.status).toBe(201);
         expect(response.body.subscription).toMatchObject(subscription);
         expect(app.locals.supabase.rpc).toHaveBeenCalledWith('redeem_coupon_subscription', expect.objectContaining({
@@ -115,7 +122,7 @@ describe('Coupon merchant management and checkout', () => {
     it('returns 409 if atomic coupon redemption is exhausted', async () => {
         app.locals.supabase.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P7502', message: 'exhausted' } });
         const response = await request(app).post('/subscriptions').send({ plan_id: planId,
-            customer_wallet_address: wallet, coupon_code: 'WELCOME20' });
+            customer_wallet_address: wallet, coupon_code: 'WELCOME20', wallet_proof: await proveWallet() });
         expect(response.status).toBe(409);
         expect(response.body.error).toMatch(/limit/i);
     });

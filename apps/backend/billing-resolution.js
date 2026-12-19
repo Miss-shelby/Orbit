@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 const { executeIdempotently, withBillingLock, sendResult } = require('./idempotency');
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,7 +28,7 @@ function registerBillingResolutionRoutes(app, getSupabase, authenticateMerchant,
             const context = await loadPullContext(supabase, req.params.id, req.merchant);
             if (context.error) return res.status(context.status).json({ error: context.error });
             res.json({ failure: context.sub.last_failure || failureDiagnostic(), next_billing_date: context.sub.next_billing_date });
-        } catch (error) { res.status(500).json({ error: error.message }); }
+        } catch (error) { sendServerError(res, error); }
     });
 
     app.post('/subscriptions/:id/check-pull', authenticateMerchant, async (req, res) => {
@@ -50,7 +51,7 @@ function registerBillingResolutionRoutes(app, getSupabase, authenticateMerchant,
             if (error) throw error;
             if (!data) return res.status(409).json({ error: 'Pending state changed; refresh this subscription.' });
             res.json({ status: confirmation.status, txHash: failure.transaction_hash, subscription: data });
-        } catch (error) { res.status(500).json({ error: error.message }); }
+        } catch (error) { sendServerError(res, error); }
     });
 
     app.post('/subscriptions/:id/waive', authenticateMerchant, async (req, res) => {
@@ -73,7 +74,7 @@ function registerBillingResolutionRoutes(app, getSupabase, authenticateMerchant,
                 return { status: 200, body: { subscription: data, message: 'Interval waived; no funds were transferred.' } };
             }));
             sendResult(res, result);
-        } catch (error) { res.status(500).json({ error: error.message }); }
+        } catch (error) { sendServerError(res, error); }
     });
 }
 

@@ -85,3 +85,5 @@ To guarantee world-class UX and eliminate unnecessary blockers during developmen
 1. **The Handshake:** A subscriber connects a wallet to the Orbit Checkout Widget and approves a recurring USDC allowance vault on-chain.
 2. **The Pull:** The merchant clicks "Execute Pull" in the dashboard (or via API), successfully pulling the subscription fee directly to the treasury vault.
 3. **The Split:** The merchant drops a CSV into the Batch Payroll Engine, clicks "Run Payroll", signs once, and splits USDC payouts across multiple wallets in a single ledger block.
+
+> Step-by-step instructions for running all three flows on testnet: see the [Demo Walkthrough](../docs/DEMO_WALKTHROUGH.md).

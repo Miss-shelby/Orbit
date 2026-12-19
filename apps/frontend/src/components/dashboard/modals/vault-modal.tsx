@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { MerchantUser } from "@/lib/auth-context";
+import { submitChurnSurvey } from "@/lib/api";
+import { isDemoModeSession } from "@/lib/demo-mode";
 
 interface VaultModalProps {
   isOpen: boolean;
@@ -75,12 +77,29 @@ export function VaultModal({ isOpen, onClose, user, onUpdateVault }: VaultModalP
   };
 
   // Toggle Vault Status between Active and Paused without destroying allowance
-  const handleTogglePause = () => {
+  const handleTogglePause = async () => {
     const nextStatus = vaultStatus === "active" ? "paused" : "active";
-    setVaultStatus(nextStatus);
-    if (typeof window !== "undefined") {
+    const demoMode = isDemoModeSession(user?.id);
+    if (!demoMode) {
+      try {
+        const { submitVaultLifecycleAction } = await import("@/lib/api");
+        await submitVaultLifecycleAction(
+          nextStatus === "paused" ? "pause" : "resume",
+          {
+            walletAddress: stellarAddress || user.walletAddress || "",
+            merchantId: user.id,
+          }
+        );
+      } catch (err) {
+        setPauseSuccessMsg(
+          err instanceof Error ? err.message : "Failed to update vault status on-chain."
+        );
+        return;
+      }
+    } else if (typeof window !== "undefined") {
       localStorage.setItem(`orbit_vault_status_${user.id || "default"}`, nextStatus);
     }
+    setVaultStatus(nextStatus);
     setPauseSuccessMsg(
       nextStatus === "paused"
         ? "Vault paused. Allowance is preserved on-chain, but automated pull settlements are suspended."
@@ -92,8 +111,16 @@ export function VaultModal({ isOpen, onClose, user, onUpdateVault }: VaultModalP
   // Accept Retention Discount (50% off next 2 months)
   const handleAcceptDiscount = () => {
     setDiscountAccepted(true);
-    // Record retention offer acceptance & survey response
-    if (typeof window !== "undefined") {
+    const demoMode = isDemoModeSession(user?.id);
+    if (!demoMode && user?.id) {
+      void submitChurnSurvey({
+        merchant_id: user.id,
+        subscriber_wallet: user.walletAddress || user.linkedVaults?.stellar || "unknown",
+        reason: selectedReason,
+        comment: feedbackNotes || null,
+        retention_accepted: true,
+      }).catch(() => {});
+    } else if (typeof window !== "undefined") {
       try {
         const stored = JSON.parse(localStorage.getItem("orbit_churn_survey_responses") || "[]");
         stored.push({
@@ -117,26 +144,49 @@ export function VaultModal({ isOpen, onClose, user, onUpdateVault }: VaultModalP
   const handleConfirmCancelVault = async () => {
     setCancellingOnChain(true);
     try {
-      // Simulate on-chain Soroban cancel_vault call with Freighter confirmation
-      await new Promise((resolve) => setTimeout(resolve, 1400));
-      const simulatedTxHash = "c9a4b3d8" + Math.random().toString(16).slice(2, 10) + "7e1f402";
-      setCancelTxHash(simulatedTxHash);
-
-      // Record survey in aggregated churn metrics
-      if (typeof window !== "undefined") {
-        try {
-          const stored = JSON.parse(localStorage.getItem("orbit_churn_survey_responses") || "[]");
-          stored.push({
+      const demoMode = isDemoModeSession(user?.id);
+      if (!demoMode) {
+        const { submitVaultLifecycleAction } = await import("@/lib/api");
+        const res = await submitVaultLifecycleAction("cancel", {
+          walletAddress: stellarAddress || user.walletAddress || "",
+          merchantId: user.id,
+        });
+        if (!res.txHash) {
+          throw new Error("On-chain cancel_vault did not return a transaction hash.");
+        }
+        setCancelTxHash(res.txHash);
+        if (user?.id) {
+          void submitChurnSurvey({
+            merchant_id: user.id,
+            subscriber_wallet: user.walletAddress || user.linkedVaults?.stellar || "unknown",
             reason: selectedReason,
-            notes: feedbackNotes,
+            comment: feedbackNotes || null,
             retention_accepted: false,
-            cancelled_tx: simulatedTxHash,
-            timestamp: new Date().toISOString(),
-          });
-          localStorage.setItem("orbit_churn_survey_responses", JSON.stringify(stored));
-          localStorage.setItem(`orbit_vault_status_${user.id || "default"}`, "churned");
-        } catch {}
+          }).catch(() => {});
+        }
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 1400));
+        const simulatedTxHash = "c9a4b3d8" + Math.random().toString(16).slice(2, 10) + "7e1f402";
+        setCancelTxHash(simulatedTxHash);
+        if (typeof window !== "undefined") {
+          try {
+            const stored = JSON.parse(localStorage.getItem("orbit_churn_survey_responses") || "[]");
+            stored.push({
+              reason: selectedReason,
+              notes: feedbackNotes,
+              retention_accepted: false,
+              cancelled_tx: simulatedTxHash,
+              timestamp: new Date().toISOString(),
+            });
+            localStorage.setItem("orbit_churn_survey_responses", JSON.stringify(stored));
+            localStorage.setItem(`orbit_vault_status_${user.id || "default"}`, "churned");
+          } catch {}
+        }
       }
+    } catch (err) {
+      setPauseSuccessMsg(
+        err instanceof Error ? err.message : "Failed to cancel vault on-chain."
+      );
     } finally {
       setCancellingOnChain(false);
     }

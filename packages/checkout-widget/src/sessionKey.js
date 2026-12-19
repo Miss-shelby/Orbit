@@ -2,92 +2,124 @@ import { Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
 
 export const SESSION_KEY_STORAGE = 'orbit:session-key';
 export const SMART_WALLET_ID = 'orbit:smart-wallet-session';
+export const DEFAULT_SESSION_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+export const DEFAULT_MAX_SPEND_USDC = 100;
+
+// Delegated session keys are kept in memory only (never persisted to localStorage/sessionStorage)
+// so page scripts/XSS cannot read raw Stellar secrets across reloads.
+let memorySession = null;
 
 /**
- * Checks if local web storage is available for session key persistence.
+ * Checks whether the current runtime can create in-memory Stellar session keys.
  */
 export function isSessionKeySupported() {
-  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+  return typeof window !== 'undefined';
 }
 
 /**
- * Retrieves the currently active delegated session key if it exists and has not expired.
+ * Migration: removes any legacy delegated session key previously stored in Web Storage.
  */
-export function getActiveSessionKey() {
-  if (!isSessionKeySupported()) return null;
-  const raw = localStorage.getItem(SESSION_KEY_STORAGE);
-  if (!raw) return null;
-
-  try {
-    const session = JSON.parse(raw);
-    if (!session || !session.secret) return null;
-
-    if (session.expiresAt && Date.now() > session.expiresAt) {
-      localStorage.removeItem(SESSION_KEY_STORAGE);
-      return null;
+export function clearLegacyStoredSessionKey() {
+  if (typeof globalThis === 'undefined') return;
+  for (const storageName of ['localStorage', 'sessionStorage']) {
+    try {
+      const storage = globalThis[storageName] ?? globalThis.window?.[storageName];
+      storage?.removeItem?.(SESSION_KEY_STORAGE);
+    } catch {
+      // Ignore restricted storage access
     }
-
-    const keypair = Keypair.fromSecret(session.secret);
-    return {
-      ...session,
-      keypair,
-      address: keypair.publicKey(),
-    };
-  } catch {
-    localStorage.removeItem(SESSION_KEY_STORAGE);
-    return null;
   }
 }
 
+clearLegacyStoredSessionKey();
+
+function normalizeMaxSpendUsdc(rawLimit) {
+  const limit = Number(rawLimit);
+  if (!Number.isFinite(limit) || limit <= 0) {
+    throw new Error('Delegated session requires a finite positive maxSpendUsdc limit.');
+  }
+  return limit;
+}
+
 /**
- * Creates and persists a delegated session key for frictionless 1-click checkout.
+ * Retrieves the currently active in-memory delegated session key if it exists and has not expired.
+ */
+export function getActiveSessionKey() {
+  clearLegacyStoredSessionKey();
+  if (!memorySession) return null;
+
+  if (memorySession.expiresAt && Date.now() > memorySession.expiresAt) {
+    memorySession = null;
+    return null;
+  }
+
+  return {
+    ...memorySession,
+    address: memorySession.keypair.publicKey(),
+  };
+}
+
+/**
+ * Creates an in-memory delegated session key with finite spend limit and short lifetime.
  *
  * @param {Object} options
  * @param {string} [options.delegatedBy] - The master wallet address or user ID delegating authority.
- * @param {number} [options.validDurationMs] - Session validity duration in milliseconds (default 24h).
+ * @param {number} [options.validDurationMs] - Session validity duration in milliseconds (default 15m).
  * @param {Object} [options.permissions] - Fine-grained capability permissions.
  */
 export function createDelegatedSessionKey({
   delegatedBy = null,
-  validDurationMs = 24 * 60 * 60 * 1000,
-  permissions = { maxSpendUsdc: 'unlimited', autoRenew: true },
+  validDurationMs = DEFAULT_SESSION_DURATION_MS,
+  permissions = { maxSpendUsdc: DEFAULT_MAX_SPEND_USDC, autoRenew: false },
 } = {}) {
   if (!isSessionKeySupported()) {
-    throw new Error('Web storage is not available on this platform to persist session keys.');
+    throw new Error('Session keys require a browser window environment.');
+  }
+  if (!Number.isFinite(validDurationMs) || validDurationMs <= 0) {
+    throw new Error('Delegated session requires a positive validDurationMs.');
   }
 
+  clearLegacyStoredSessionKey();
+  const maxSpendUsdc = normalizeMaxSpendUsdc(
+    permissions?.maxSpendUsdc ?? DEFAULT_MAX_SPEND_USDC,
+  );
+
   const keypair = Keypair.random();
-  const session = {
+  const now = Date.now();
+  memorySession = {
     address: keypair.publicKey(),
-    secret: keypair.secret(),
+    keypair,
     delegatedBy,
-    createdAt: Date.now(),
-    expiresAt: Date.now() + validDurationMs,
-    permissions,
+    createdAt: now,
+    expiresAt: now + validDurationMs,
+    spentUsdc: 0,
+    permissions: {
+      ...permissions,
+      maxSpendUsdc,
+      autoRenew: Boolean(permissions?.autoRenew),
+    },
   };
 
-  localStorage.setItem(SESSION_KEY_STORAGE, JSON.stringify(session));
-  return {
-    ...session,
-    keypair,
-  };
+  return { ...memorySession };
 }
 
 /**
- * Revokes the delegated session key and removes it from local storage.
+ * Revokes the in-memory delegated session key and clears any legacy stored entry.
  */
 export function revokeSessionKey() {
-  if (isSessionKeySupported()) {
-    localStorage.removeItem(SESSION_KEY_STORAGE);
-  }
+  memorySession = null;
+  clearLegacyStoredSessionKey();
 }
 
 /**
  * Wallet Adapter for Smart Wallet Session Keys.
- * Enables zero-prompt, frictionless signing using the delegated session keypair.
+ * Enforces session expiry and finite `maxSpendUsdc` before signing.
  */
 export class SessionWalletAdapter {
   constructor(session) {
+    if (!session?.keypair && !session?.secret) {
+      throw new Error('Invalid delegated session.');
+    }
     this.session = session;
     this.keypair = session.keypair || Keypair.fromSecret(session.secret);
     this.name = 'Smart Wallet Session';
@@ -99,9 +131,31 @@ export class SessionWalletAdapter {
     return { address: this.keypair.publicKey() };
   }
 
-  async signTransaction(xdr, { networkPassphrase = Networks.TESTNET } = {}) {
+  async signTransaction(xdr, { networkPassphrase = Networks.TESTNET, amountUsdc = 0 } = {}) {
+    if (this.session.expiresAt && Date.now() > this.session.expiresAt) {
+      revokeSessionKey();
+      throw new Error('Delegated session key has expired.');
+    }
+
+    const spend = Number(amountUsdc);
+    if (!Number.isFinite(spend) || spend < 0) {
+      throw new Error('Invalid transaction spend amount.');
+    }
+
+    const maxSpend = normalizeMaxSpendUsdc(this.session.permissions?.maxSpendUsdc);
+    const currentSpent = Number(this.session.spentUsdc || 0);
+    if (currentSpent + spend > maxSpend) {
+      throw new Error(
+        `Transaction amount (${spend} USDC) exceeds remaining session spend limit (${maxSpend - currentSpent} USDC).`,
+      );
+    }
+
     const tx = TransactionBuilder.fromXDR(xdr, networkPassphrase);
     tx.sign(this.keypair);
+    this.session.spentUsdc = currentSpent + spend;
+    if (memorySession && memorySession.address === this.session.address) {
+      memorySession.spentUsdc = this.session.spentUsdc;
+    }
     return { signedTxXdr: tx.toXDR() };
   }
 

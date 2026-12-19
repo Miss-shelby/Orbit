@@ -1,4 +1,6 @@
 import { generateApiKey } from '../apiKeys.js';
+import { TransactionBuilder } from '@stellar/stellar-sdk';
+import { issueChallenge } from '../wallet-proof.js';
 
 // Builds a valid API key plus the api_keys row (with joined merchant) the auth lookup returns
 export const makeApiKey = ({ merchantId, walletAddress, environment = 'test', ...overrides }) => {
@@ -34,4 +36,20 @@ export const withApiKeyRow = (supabase, row) => {
       return Reflect.get(target, prop, receiver);
     },
   });
+};
+
+// Signs a subscription challenge the way a checkout wallet does (#411)
+export const signChallenge = (keypair, { challenge_id, transaction, network_passphrase }) => {
+  const tx = TransactionBuilder.fromXDR(transaction, network_passphrase);
+  tx.sign(keypair);
+  return { challenge_id, signed_transaction: tx.toXDR() };
+};
+
+// For suites that mock Supabase by hand: issues a challenge, signs it, and returns the
+// proof with the stored row their challenge lookup should resolve to.
+export const makeWalletProof = async (keypair, planId) => {
+  let row;
+  const supabase = { from: () => ({ insert: async (inserted) => { row = inserted; return { error: null }; } }) };
+  const challenge = await issueChallenge(supabase, { wallet: keypair.publicKey(), planId });
+  return { proof: signChallenge(keypair, challenge), row };
 };

@@ -117,7 +117,7 @@ export function NotificationDrawer() {
                 </p>
               </div>
             ) : (
-              groups.filter(group => group.items.length).map(group => <section key={group.label}><h3 className="mb-2 text-xs font-semibold text-neutral-500">{group.label}</h3><div className="space-y-2">{group.items.map(item => <div key={item.id} onClick={() => markAsRead(item.id)}><NotificationItem notification={item} /></div>)}</div></section>)
+              groups.filter(group => group.items.length).map(group => <section key={group.label}><h3 className="mb-2 text-xs font-semibold text-neutral-500">{group.label}</h3><div className="space-y-2">{group.items.map(item => <div key={item.id} role="button" tabIndex={0} onClick={() => markAsRead(item.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); markAsRead(item.id); } }}><NotificationItem notification={item} /></div>)}</div></section>)
             )}
           </div>
         </div>

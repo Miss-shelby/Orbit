@@ -343,5 +343,19 @@
       "cooldown": "Ya se envió un recordatorio en las últimas 24 horas.",
       "dismiss": "Cerrar"
     }
+  },
+  "RetentionView": {
+    "title": "Retención de cohortes",
+    "subtitle": "Retención de fin de mes basada en el historial inmutable del ciclo de vida del suscriptor. El estado actual nunca se proyecta hacia atrás.",
+    "planIdLabel": "ID del plan",
+    "allPlansPlaceholder": "Todos los planes",
+    "acquiredAfterLabel": "Adquirido después de",
+    "acquiredBeforeLabel": "Adquirido antes de",
+    "loadingHistory": "Cargando historial…",
+    "cohortColumn": "Cohorte",
+    "acquiredColumn": "Adquiridos",
+    "noCohorts": "Ninguna cohorte coincide con estos filtros.",
+    "drilldownTitle": "Detalle de bajas",
+    "noChurnedWallets": "No hay carteras con baja en esta celda."
   }
 }

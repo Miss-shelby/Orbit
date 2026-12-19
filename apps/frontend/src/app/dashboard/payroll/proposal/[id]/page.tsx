@@ -70,44 +70,86 @@ export default function ProposalReviewPage({ params }: ProposalPageProps) {
   const proposalId = resolvedParams.id;
   const { user } = useAuth();
 
-  const [proposal, setProposal] = useState<MultiSigProposal>({
-    id: proposalId,
-    title: "Core Engineering Sprint 42 Contractor Disbursement",
-    tokenContract: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
-    tokenSymbol: "USDC",
-    threshold: 3,
-    totalSigners: 3,
-    createdAt: "Nov 19, 2026, 18:30 UTC",
-    creator: "GD3AGJRMLRKRTQKBVMLT6AW34IZZ3IEALRHTY247BBNISVS452SMQDPG",
-    status: "pending_signatures",
-    recipients: SAMPLE_RECIPIENTS,
-    signers: [
-      {
-        address: "GD3AGJRMLRKRTQKBVMLT6AW34IZZ3IEALRHTY247BBNISVS452SMQDPG",
-        name: "Charlie Vance",
-        role: "Smart Contract Lead (Signer 1)",
-        signed: true,
-        signature: "SIG_ED25519_charlie_0x89ab12",
-        timestamp: "Nov 19, 2026, 18:35 UTC",
-        txHash: "4f7e2a9b1c8d3e5f7a9b1c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f",
-      },
-      {
-        address: "GBXCR3C3CEKQ3UYNA3UUN2BUBB3GOGWN4VPR2FJ2G2WFQJLFVKJXDJ3A",
-        name: "Sarah Lin",
-        role: "Operations Lead (Signer 2)",
-        signed: true,
-        signature: "SIG_ED25519_sarah_0x33cd44",
-        timestamp: "Nov 19, 2026, 21:10 UTC",
-        txHash: "8b1c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f4f7e2a9b1c8d3e5f7a",
-      },
-      {
-        address: user?.walletAddress || "GAJ7J66Q66THHJ22WTBBEJUHHLVD7RZZW6KTVQDBBQYXRPVC4UFFQFDR",
-        name: user?.businessName || "Treasury Admin",
-        role: "Authorized Co-Signer #3",
-        signed: false,
-      },
-    ],
-  });
+  const isDemo =
+    process.env.NEXT_PUBLIC_DEMO_MODE === "true" || !user?.id;
+
+  const [proposal, setProposal] = useState<MultiSigProposal | null>(() =>
+    isDemo
+      ? {
+          id: proposalId,
+          title: "Core Engineering Sprint 42 Contractor Disbursement",
+          tokenContract: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+          tokenSymbol: "USDC",
+          threshold: 3,
+          totalSigners: 3,
+          createdAt: "Nov 19, 2026, 18:30 UTC",
+          creator: "GD3AGJRMLRKRTQKBVMLT6AW34IZZ3IEALRHTY247BBNISVS452SMQDPG",
+          status: "pending_signatures",
+          recipients: SAMPLE_RECIPIENTS,
+          signers: [
+            {
+              address: "GD3AGJRMLRKRTQKBVMLT6AW34IZZ3IEALRHTY247BBNISVS452SMQDPG",
+              name: "Charlie Vance",
+              role: "Smart Contract Lead (Signer 1)",
+              signed: true,
+              signature: "SIG_ED25519_charlie_0x89ab12",
+              timestamp: "Nov 19, 2026, 18:35 UTC",
+              txHash: "4f7e2a9b1c8d3e5f7a9b1c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f",
+            },
+            {
+              address: "GBXCR3C3CEKQ3UYNA3UUN2BUBB3GOGWN4VPR2FJ2G2WFQJLFVKJXDJ3A",
+              name: "Sarah Lin",
+              role: "Operations Lead (Signer 2)",
+              signed: true,
+              signature: "SIG_ED25519_sarah_0x33cd44",
+              timestamp: "Nov 19, 2026, 21:10 UTC",
+              txHash: "8b1c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f4f7e2a9b1c8d3e5f7a",
+            },
+            {
+              address: user?.walletAddress || "GAJ7J66Q66THHJ22WTBBEJUHHLVD7RZZW6KTVQDBBQYXRPVC4UFFQFDR",
+              name: user?.businessName || "Treasury Admin",
+              role: "Authorized Co-Signer #3",
+              signed: false,
+            },
+          ],
+        }
+      : null
+  );
+  const [proposalLoading, setProposalLoading] = useState(!isDemo);
+  const [proposalNotFound, setProposalNotFound] = useState(false);
+  const [proposalError, setProposalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isDemo) return;
+    let cancelled = false;
+    setProposalLoading(true);
+    setProposalError(null);
+    setProposalNotFound(false);
+    import("@/lib/api")
+      .then(({ fetchPayrollProposal }) => fetchPayrollProposal<MultiSigProposal>(proposalId))
+      .then((loaded) => {
+        if (cancelled) return;
+        if (!loaded) {
+          setProposal(null);
+          setProposalNotFound(true);
+        } else {
+          setProposal(loaded);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setProposalError(
+            err instanceof Error ? err.message : "Failed to load proposal"
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setProposalLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemo, proposalId]);
 
   const [isSigning, setIsSigning] = useState(false);
   const [signError, setSignError] = useState("");

@@ -2,8 +2,16 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { setMerchantApiKey } from "@/lib/api";
-import { getAddress, getNetwork, isConnected } from "@stellar/freighter-api";
+import { getAddress, getNetwork, isConnected, signMessage } from "@stellar/freighter-api";
 import { clearWalletProvider, persistWalletProvider, type WalletProvider } from "@/lib/wallet-adapters";
+import { connectFreighter } from "@/lib/freighter";
+import {
+  fetchWalletSession,
+  requestWalletChallenge,
+  revokeWalletSession,
+  setMerchantSessionToken,
+  verifyWalletChallenge,
+} from "@/lib/api";
 
 export interface LinkedVaults {
   stellar?: string;
@@ -37,12 +45,12 @@ interface AuthContextType {
     password?: string,
     businessName?: string
   ) => Promise<{ success: boolean; error?: string }>;
-  signInWithWallet: (walletAddress: string, provider?: WalletProvider) => Promise<{ success: boolean; error?: string }>;
+  signInWithWallet: (walletAddress?: string, provider?: WalletProvider, businessName?: string) => Promise<{ success: boolean; error?: string }>;
   updateWallet: (walletAddress: string, provider?: WalletProvider) => void;
   updateVault: (chain: "stellar", address: string) => void;
   updateContractId: (contractId: string) => void;
   updateBusinessName: (businessName: string) => void;
-  signOut: () => void;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -57,16 +65,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Restore session on mount
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        setUser(JSON.parse(stored));
+    let active = true;
+    const restore = async () => {
+      try {
+        if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+          const stored = localStorage.getItem(STORAGE_KEY);
+          if (stored && active) setUser(JSON.parse(stored));
+          return;
+        }
+        const token = sessionStorage.getItem(STORAGE_KEY);
+        if (!token) return;
+        setMerchantSessionToken(token);
+        const { user: merchant } = await fetchWalletSession();
+        if (!active) return;
+        setUser({
+          id: merchant.id,
+          email: `merchant_${merchant.wallet_address.toLowerCase()}@orbit.network`,
+          businessName: merchant.name,
+          walletAddress: merchant.wallet_address,
+          walletProvider: "freighter",
+          createdAt: merchant.created_at,
+        });
+      } catch (err) {
+        console.error("Failed to restore merchant session:", err);
+        if (err instanceof Error && err.message === "Wallet session expired") {
+          sessionStorage.removeItem(STORAGE_KEY);
+          setMerchantSessionToken("");
+          if (!window.location.pathname.startsWith("/signin")) {
+            window.location.assign("/signin?expired=1");
+          }
+        }
+      } finally {
+        if (active) setIsLoading(false);
       }
-    } catch (err) {
-      console.error("Failed to load merchant session:", err);
-    } finally {
-      setIsLoading(false);
-    }
+    };
+    void restore();
+    return () => { active = false; };
   }, []);
 
   // Passive checks never request wallet permissions or trigger a Freighter popup.
@@ -85,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
         if (!address.address) {
           if (!address.error) return;
+          if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") return;
           // An inaccessible/locked wallet is not an authenticated session.
           setUser(current => {
             if (!current || current.walletProvider !== "freighter") return current;
@@ -92,6 +127,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
             return next;
           });
+          return;
+        }
+        if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true" && user?.walletAddress !== address.address) {
+          setWalletNetworkWarning("The connected wallet differs from the wallet that authenticated this merchant session.");
           return;
         }
         setUser(current => {
@@ -119,6 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const saveUserSession = (userData: MerchantUser) => {
     setUser(userData);
     try {
+      if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") return;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
     } catch (err) {
       console.error("Failed to save merchant session:", err);
@@ -136,6 +176,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     walletAddress?: string;
   }): Promise<{ success: boolean; error?: string }> => {
     try {
+      if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+        return signInWithWallet(walletAddress, "freighter", businessName);
+      }
       if (!email || !email.includes("@")) {
         return { success: false, error: "Please enter a valid work email address." };
       }
@@ -165,6 +208,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     businessName?: string
   ): Promise<{ success: boolean; error?: string }> => {
     try {
+      if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+        return { success: false, error: "Email and password sign-in is unavailable. Please sign in with your Stellar wallet." };
+      }
       if (!email || !email.includes("@")) {
         return { success: false, error: "Please enter a valid work email address." };
       }
@@ -207,13 +253,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInWithWallet = async (
-    walletAddress: string,
-    provider: WalletProvider = "freighter"
+    walletAddress?: string,
+    provider: WalletProvider = "freighter",
+    businessName?: string
   ): Promise<{ success: boolean; error?: string }> => {
     try {
-      if (!walletAddress || walletAddress.length < 10) {
-        return { success: false, error: "Invalid wallet address." };
+      if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+        if (provider !== "freighter") {
+          return { success: false, error: "Merchant wallet sign-in currently supports Freighter." };
+        }
+        const connection = await connectFreighter();
+        if (!connection.ok) return { success: false, error: connection.error };
+        if (walletAddress && walletAddress !== connection.address) {
+          return { success: false, error: "The connected wallet does not match the selected address." };
+        }
+        const challenge = await requestWalletChallenge(connection.address);
+        const signed = await signMessage(challenge.message, { address: connection.address });
+        if (signed.error || !signed.signedMessage || signed.signerAddress !== connection.address) {
+          return { success: false, error: signed.error?.message || "Wallet signature was rejected or returned by a different wallet." };
+        }
+        const signature = typeof signed.signedMessage === "string"
+          ? signed.signedMessage
+          : btoa(String.fromCharCode(...signed.signedMessage));
+        const session = await verifyWalletChallenge(challenge.nonce, signature, businessName);
+        setMerchantApiKey("");
+        setMerchantSessionToken(session.token);
+        sessionStorage.setItem(STORAGE_KEY, session.token);
+        const userData: MerchantUser = {
+          id: session.user.id,
+          email: `merchant_${session.user.wallet_address.toLowerCase()}@orbit.network`,
+          businessName: session.user.name,
+          walletAddress: session.user.wallet_address,
+          walletProvider: provider,
+          createdAt: session.user.created_at,
+        };
+        setUser(userData);
+        persistWalletProvider(provider);
+        return { success: true };
       }
+      if (!walletAddress || walletAddress.length < 10) return { success: false, error: "Invalid wallet address." };
 
       const shortAddr = `${walletAddress.slice(0, 4)}...${walletAddress.slice(-4)}`;
       const userData: MerchantUser = {
@@ -237,6 +315,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateWallet = (walletAddress: string, provider: WalletProvider = "freighter") => {
     if (!user) return;
     const trimmed = walletAddress.trim();
+    if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true" && trimmed !== user.walletAddress) {
+      setWalletNetworkWarning("Sign in again with this wallet to change the merchant identity.");
+      return;
+    }
     const updated = {
       ...user,
       walletAddress: trimmed,
@@ -291,18 +373,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const disconnectWallet = () => {
     if (!user) return;
+    if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") return;
     saveUserSession({ ...user, walletAddress: undefined, walletProvider: undefined, linkedVaults: { ...user.linkedVaults, stellar: undefined } });
     setWalletNetworkWarning(null);
     clearWalletProvider();
   };
 
-  const signOut = () => {
-    setUser(null);
-    clearWalletProvider();
+  const signOut = async () => {
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true" && sessionStorage.getItem(STORAGE_KEY)) {
+        await revokeWalletSession();
+      }
     } catch (err) {
-      console.error("Failed to remove merchant session:", err);
+      console.error("Failed to revoke merchant session:", err);
+    } finally {
+      setMerchantSessionToken("");
+      setMerchantApiKey("");
+      setUser(null);
+      clearWalletProvider();
+      sessionStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_KEY);
     }
   };
 

@@ -251,3 +251,7 @@ Run `npm test` (unit tests) and `npm run build` for this package. Handover appro
 - The sandbox path makes no `fetch`, Horizon or Soroban RPC calls, and the balance and USDC readiness checks are skipped.
 
 Use `sandbox={import.meta.env.DEV}` to keep it out of production builds.
+
+## Build output (`dist/`)
+
+`dist/` is a build artifact and is **not committed** (it is listed in the root `.gitignore`). Run `npm run build` to produce `dist/orbit-checkout.js` (UMD and ES bundles). CI (`.github/workflows/widget.yml`) runs `npm ci`, `npm test` and `npm run build` on every push or pull request that touches this package, so a broken build fails the PR.

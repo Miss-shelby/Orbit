@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 // Automated smart contract state snapshot backup and disaster recovery sync (#185)
 //
 // Exports persistent Soroban contract state (`VaultKey`, `PlanKey`, and contract
@@ -939,7 +940,7 @@ const registerSnapshotRoutes = (app, getSupabase, authenticateMerchant, getSorob
             const result = await worker.runOnce();
             return res.status(201).json(result);
         } catch (err) {
-            return res.status(500).json({ error: err.message });
+            return sendServerError(res, err);
         }
     });
 
@@ -970,7 +971,7 @@ const registerSnapshotRoutes = (app, getSupabase, authenticateMerchant, getSorob
                     actual_checksum: err.actualChecksum,
                 });
             }
-            return res.status(500).json({ error: err.message });
+            return sendServerError(res, err);
         }
     });
 
@@ -986,7 +987,7 @@ const registerSnapshotRoutes = (app, getSupabase, authenticateMerchant, getSorob
             )
             .order('captured_at', { ascending: false })
             .limit(50);
-        if (error) return res.status(500).json({ error: error.message });
+        if (error) return sendServerError(res, error);
         return res.status(200).json({ snapshots: data ?? [] });
     });
 };

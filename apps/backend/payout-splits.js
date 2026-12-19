@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 // Merchant payout split engine (#160)
 //
 // Incoming subscription settlements are automatically routed between multiple
@@ -425,7 +426,7 @@ const registerPayoutSplitRoutes = (app, getSupabase, authenticateMerchant, { dis
             res.status(200).json({ payout_splits: data ?? [] });
         } catch (err) {
             console.error('Error listing payout splits:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -470,7 +471,7 @@ const registerPayoutSplitRoutes = (app, getSupabase, authenticateMerchant, { dis
             res.status(201).json({ message: 'Payout split created', payout_split: data });
         } catch (err) {
             console.error('Error creating payout split:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -524,7 +525,7 @@ const registerPayoutSplitRoutes = (app, getSupabase, authenticateMerchant, { dis
             res.status(200).json({ message: 'Payout split updated', payout_split: data });
         } catch (err) {
             console.error('Error updating payout split:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -556,7 +557,7 @@ const registerPayoutSplitRoutes = (app, getSupabase, authenticateMerchant, { dis
             res.status(200).json({ message: 'Payout split deactivated', payout_split: data });
         } catch (err) {
             console.error('Error deactivating payout split:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -575,7 +576,7 @@ const registerPayoutSplitRoutes = (app, getSupabase, authenticateMerchant, { dis
             res.status(200).json({ payout_distributions: data ?? [] });
         } catch (err) {
             console.error('Error listing payout distributions:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -587,7 +588,7 @@ const registerPayoutSplitRoutes = (app, getSupabase, authenticateMerchant, { dis
             res.status(200).json(summary);
         } catch (err) {
             console.error('Error reconciling payout distributions:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 };

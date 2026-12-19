@@ -10,25 +10,65 @@ const planId = 'e0b8e99b-5136-4d1d-9351-91a5db4fb056';
 const subId = '4a7f2e18-6c51-41b9-9cf3-90d1bf379b32';
 const otherId = '00000000-0000-4000-8000-000000000000';
 const wallet = Keypair.random();
-let key, supabase, queries;
+let key, supabase, queries, walletChallenges, sessions;
 
 beforeEach(() => {
-  key = makeApiKey({ merchantId, walletAddress: wallet.publicKey() }); queries = [];
+  key = makeApiKey({ merchantId, walletAddress: wallet.publicKey() }); queries = []; walletChallenges = []; sessions = [];
+  const merchantRow = { id: merchantId, name: 'Merchant', wallet_address: wallet.publicKey(), created_at: '2026-01-01T00:00:00.000Z' };
   supabase = { from: vi.fn((table) => {
-    const query = { table, filters: [] }; queries.push(query);
+    const query = { table, filters: [], action: 'select', payload: null }; queries.push(query);
     const chain = {};
-    for (const method of ['select', 'eq', 'in', 'order', 'range', 'limit']) chain[method] = vi.fn((...args) => { query.filters.push([method, ...args]); return chain; });
+    for (const method of ['select', 'eq', 'in', 'is', 'gt', 'lt', 'order', 'range', 'limit']) {
+      chain[method] = vi.fn((...args) => { query.filters.push([method, ...args]); return chain; });
+    }
+    for (const method of ['insert', 'upsert', 'update']) {
+      chain[method] = vi.fn((payload) => { query.action = method; query.payload = payload; return chain; });
+    }
+    chain.delete = vi.fn(() => { query.action = 'delete'; return chain; });
+    const rows = () => table === 'merchants' ? [merchantRow] :
+      table === 'wallet_auth_challenges' ? walletChallenges :
+      table === 'merchant_sessions' ? sessions :
+      table === 'plans' ? [{ id: planId, merchant_id: merchantId, name: 'Pro', usdc_amount: '290000000', interval_seconds: 2592000 }] :
+      table === 'subscriptions' ? [subId, '4a7f2e18-6c51-41b9-9cf3-90d1bf379b33'].map((id) => ({ id, plan_id: planId, status: 'past_due', customer_wallet_address: wallet.publicKey(), next_billing_date: '2026-11-01' })) : [];
+    const matches = (row) => query.filters.every(([method, column, value]) => {
+      if (method === 'eq') return row[column] === value;
+      if (method === 'is') return row[column] === value;
+      if (method === 'gt') return new Date(row[column]).getTime() > new Date(value).getTime();
+      if (method === 'lt') return new Date(row[column]).getTime() < new Date(value).getTime();
+      if (method === 'in') return value.includes(row[column]);
+      return true;
+    });
     const result = () => {
-      const ids = query.filters.find(([m]) => m === 'in')?.[2];
-      let data = table === 'merchants' ? [{ id: merchantId, name: 'Merchant', wallet_address: wallet.publicKey() }] :
-        table === 'plans' ? [{ id: planId, merchant_id: merchantId, name: 'Pro', usdc_amount: '290000000', interval_seconds: 2592000 }] :
-        table === 'subscriptions' ? [subId, '4a7f2e18-6c51-41b9-9cf3-90d1bf379b33'].map((id) => ({ id, plan_id: planId, status: 'past_due', customer_wallet_address: wallet.publicKey(), next_billing_date: '2026-11-01' })) : [];
-      if (ids) data = data.filter((row) => ids.includes(row.id));
-      for (const [method, column, value] of query.filters) if (method === 'eq' && column === 'id') data = data.filter((row) => row.id === value);
+      if (query.action === 'insert' || query.action === 'upsert') {
+        const inserted = Array.isArray(query.payload) ? query.payload : [query.payload];
+        for (const value of inserted) {
+          if (table === 'wallet_auth_challenges') walletChallenges.push(value);
+          else if (table === 'merchant_sessions') sessions.push(value);
+          else if (table === 'merchants') Object.assign(merchantRow, value);
+        }
+        if (table === 'merchants') return { data: [merchantRow], count: 1, error: null };
+        return { data: inserted, count: inserted.length, error: null };
+      }
+      const currentRows = rows();
+      const filtered = currentRows.filter(matches);
+      if (query.action === 'update') {
+        filtered.forEach((row) => Object.assign(row, query.payload));
+        return { data: filtered, count: filtered.length, error: null };
+      }
+      if (query.action === 'delete') {
+        for (const row of filtered) currentRows.splice(currentRows.indexOf(row), 1);
+        return { data: filtered, count: filtered.length, error: null };
+      }
+      let data = filtered;
+      if (table === 'merchant_sessions') data = data.map((session) => ({
+        ...session,
+        merchants: merchantRow,
+      }));
       return { data, count: data.length, error: null };
     };
     chain.then = (resolve, reject) => Promise.resolve(result()).then(resolve, reject);
-    chain.maybeSingle = async () => table === 'api_keys' ? { data: key.row } : { data: result().data[0] || null };
+    chain.maybeSingle = async () => table === 'api_keys' ? { data: key.row } : { data: result().data[0] || null, error: null };
+    chain.single = async () => ({ data: result().data[0] || null, error: null });
     return chain;
   }), rpc: vi.fn(async (name) => ({ data: name === 'merchant_analytics' ? { activeSubscribers: 2, settledPayments: 4, settledAmount: '123000000' } : [] })) };
   app.locals.supabase = supabase;
@@ -96,23 +136,28 @@ describe('Federated merchant analytics API', () => {
     expect(supabase.rpc).toHaveBeenCalledWith('merchant_analytics', { p_merchant_id: merchantId, p_from: '2026-10-01T00:00:00.000Z', p_to: '2026-11-01T00:00:00.000Z' });
     expect((await gql('{ analytics(timeframe: { from: "invalid", to: "2026-11-01" }) { settledPayments } }')).body.errors[0].extensions.code).toBe('BAD_USER_INPUT');
   });
-  it('accepts a signed Stellar wallet challenge exactly once and rejects forged identities', async () => {
+  it('creates a merchant session from a signed Stellar wallet challenge and rejects challenge replay', async () => {
     const challenge = await request(app).post('/auth/wallet/challenge').send({ address: wallet.publicKey() });
     const signature = Buffer.from(wallet.signMessage(challenge.body.message)).toString('base64');
-    const auth = `Wallet ${challenge.body.nonce}:${signature}`;
-    const response = await gql('{ subscribers { total } }', null, auth);
+    const verified = await request(app).post('/auth/wallet/verify')
+      .send({ nonce: challenge.body.nonce, signature });
+    expect(verified.status).toBe(200);
+    expect(verified.body.user.id).toBe(merchantId);
+    expect(verified.body.token).toMatch(/^oms_[0-9a-f]{64}$/);
+    const response = await gql('{ subscribers { total } }', null, `Bearer ${verified.body.token}`);
     expect(response.body.errors).toBeUndefined(); expect(response.status).toBe(200);
-    expect((await gql('{ subscribers { total } }', null, auth)).status).toBe(401);
-    expect((await gql('{ subscribers { total } }', null, 'Wallet forged:ZmFrZQ==')).status).toBe(401);
+    expect((await request(app).post('/auth/wallet/verify')
+      .send({ nonce: challenge.body.nonce, signature })).status).toBe(401);
   });
   it('rejects a wallet challenge signed by another key or used after expiry', async () => {
     const challenge = await request(app).post('/auth/wallet/challenge').send({ address: wallet.publicKey() });
     const forged = Buffer.from(Keypair.random().signMessage(challenge.body.message)).toString('base64');
-    expect((await gql('{ subscribers { total } }', null, `Wallet ${challenge.body.nonce}:${forged}`)).status).toBe(401);
+    expect((await request(app).post('/auth/wallet/verify')
+      .send({ nonce: challenge.body.nonce, signature: forged })).status).toBe(401);
     const expiring = await request(app).post('/auth/wallet/challenge').send({ address: wallet.publicKey() });
+    walletChallenges.find((row) => row.nonce === expiring.body.nonce).expires_at = new Date(Date.now() - 1000).toISOString();
     const signature = Buffer.from(wallet.signMessage(expiring.body.message)).toString('base64');
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 301000);
-    try { expect((await gql('{ subscribers { total } }', null, `Wallet ${expiring.body.nonce}:${signature}`)).status).toBe(401); }
-    finally { clock.mockRestore(); }
+    expect((await request(app).post('/auth/wallet/verify')
+      .send({ nonce: expiring.body.nonce, signature })).status).toBe(401);
   });
 });

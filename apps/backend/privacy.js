@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { sendServerError } = require('./server-error');
 const { z } = require('zod');
 const { StrKey } = require('@stellar/stellar-sdk');
 
@@ -362,7 +363,7 @@ function registerPrivacyRoutes(app, { getPrimarySupabase, authenticateMerchant }
             });
         } catch (err) {
             console.error('Error processing privacy erasure request:', err);
-            return res.status(500).json({ error: err.message || 'Privacy erasure request failed' });
+            return sendServerError(res, err, 'privacy erasure request');
         }
     });
 }

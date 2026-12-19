@@ -19,6 +19,20 @@ async function submit(server: rpc.Server, transaction: ReturnType<TransactionBui
   throw new Error("Transaction confirmation timed out.");
 }
 
+/** Signs the backend's challenge, proving control of the wallet to POST /subscriptions (#411). */
+export async function proveWallet(apiUrl: string, planId: string, address: string) {
+  const response = await fetch(`${apiUrl}/subscriptions/challenge`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ plan_id: planId, customer_wallet_address: address }) });
+  const challenge = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(challenge.error || "Could not start wallet verification.");
+  // Sequence 0 can never be submitted; refuse to sign anything that could be
+  const transaction = TransactionBuilder.fromXDR(challenge.transaction, CHECKOUT_NETWORK);
+  if (!("sequence" in transaction) || transaction.sequence !== "0") throw new Error("The wallet verification request is not safe to sign.");
+  const signed = await signTransaction(challenge.transaction, { address, networkPassphrase: CHECKOUT_NETWORK });
+  if (!signed.signedTxXdr) throw new Error(signed.error?.message || "Freighter did not sign the wallet verification.");
+  return { challenge_id: challenge.challenge_id as string, signed_transaction: signed.signedTxXdr };
+}
+
 export async function createCheckoutVault(input: { address: string; merchant: string; amount: number; interval: number; cycles?: number }) {
   const orbitId = process.env.NEXT_PUBLIC_ORBIT_CONTRACT_ID;
   const tokenId = process.env.NEXT_PUBLIC_USDC_CONTRACT_ID;

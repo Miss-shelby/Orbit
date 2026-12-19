@@ -174,6 +174,7 @@ export type MultisigSignatureState = "approved" | "pending" | "rejected";
 export type MultisigProposalState =
   | "collecting"
   | "ready"
+  | "pending"
   | "broadcast"
   | "rejected"
   | "expired";
@@ -184,6 +185,7 @@ export interface MultisigSigner {
   id: string;
   name: string;
   walletAddress: string;
+  weight?: number;
   state: MultisigSignatureState;
   signedAt?: string;
   signedXdr?: string;
@@ -202,6 +204,7 @@ export interface MultisigProposal {
   createdAt: string;
   expiresAt: string;
   txHash?: string;
+  envelopeXdr?: string;
 }
 
 /* ------------------------------------------------------------------ *

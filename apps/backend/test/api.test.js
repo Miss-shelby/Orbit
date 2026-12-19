@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { Keypair, StrKey, Account, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
 import app from '../index.js';
-import { makeApiKey } from './helpers.js';
+import { makeApiKey, makeWalletProof } from './helpers.js';
 
 describe('Merchant API Route Validation & Responses', () => {
   const validMerchantId = '7f8b9a10-b2c3-4d5e-a6f7-112233445566';
@@ -266,9 +266,20 @@ describe('Merchant API Route Validation & Responses', () => {
   // POST /subscriptions
   // ==========================================
   describe('POST /subscriptions', () => {
+    const customer = Keypair.random();
+    let walletProof;
+
+    beforeEach(async () => {
+      const { proof, row } = await makeWalletProof(customer, validPlanId);
+      walletProof = proof;
+      mockSupabase.is = vi.fn().mockReturnThis();
+      mockSupabase.gt = vi.fn().mockReturnThis();
+      mockSupabase.maybeSingle.mockResolvedValue({ data: row, error: null });
+    });
+
     it('creates a subscription with valid plan_id and Stellar address', async () => {
       mockSupabase.single.mockResolvedValueOnce({
-        data: { id: validSubscriptionId, plan_id: validPlanId, customer_wallet_address: validStellarAddress },
+        data: { id: validSubscriptionId, plan_id: validPlanId, customer_wallet_address: customer.publicKey() },
         error: null,
       });
 
@@ -276,7 +287,8 @@ describe('Merchant API Route Validation & Responses', () => {
         .post('/subscriptions')
         .send({
           plan_id: validPlanId,
-          customer_wallet_address: validStellarAddress,
+          customer_wallet_address: customer.publicKey(),
+          wallet_proof: walletProof,
         });
 
       expect(res.status).toBe(201);
@@ -301,7 +313,8 @@ describe('Merchant API Route Validation & Responses', () => {
         .post('/subscriptions')
         .send({
           plan_id: 'not-a-uuid',
-          customer_wallet_address: validStellarAddress,
+          customer_wallet_address: customer.publicKey(),
+          wallet_proof: walletProof,
         });
 
       expect(res.status).toBe(400);
@@ -318,7 +331,8 @@ describe('Merchant API Route Validation & Responses', () => {
         .post('/subscriptions')
         .send({
           plan_id: validPlanId,
-          customer_wallet_address: validStellarAddress,
+          customer_wallet_address: customer.publicKey(),
+          wallet_proof: walletProof,
         });
 
       expect(res.status).toBe(404);

@@ -8,6 +8,11 @@ on:
   pull_request:
     paths:
       - "contracts/soroban/**"
+      - "apps/backend/abi/**"
+      - "apps/backend/package-lock.json"
+      - "apps/backend/scripts/inspect-contract.js"
+      - "apps/backend/scripts/generate-contract-sdk.js"
+      - "packages/contract-sdk/**"
       - ".github/workflows/contract-ci.yml"
 
 permissions:
@@ -36,3 +41,23 @@ jobs:
         run: cargo clippy --all-targets --locked -j 2 -- -D warnings
       - name: Build WASM contract
         run: cargo build --locked --target wasm32v1-none --release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/backend/package-lock.json
+      - name: Install SDK generator dependencies
+        working-directory: apps/backend
+        run: npm ci
+      - name: Regenerate the ABI and contract SDK
+        working-directory: packages/contract-sdk
+        run: |
+          npm run inspect
+          npm run generate
+      - name: Check the committed ABI and SDK are up to date
+        working-directory: .
+        run: |
+          if ! git diff --exit-code -- apps/backend/abi packages/contract-sdk; then
+            echo "::error::The contract SDK is out of date. See 'Regenerating' in packages/contract-sdk/README.md."
+            exit 1
+          fi

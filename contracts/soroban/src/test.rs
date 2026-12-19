@@ -4608,7 +4608,10 @@ fn test_recurring_loyalty_discount_unlocks_after_completed_cycles() {
 
     assert_eq!(token_client.balance(&merchant), 295);
     assert_eq!(
-        orbit.get_vault(&user, &merchant).unwrap().settled_cycle_count,
+        orbit
+            .get_vault(&user, &merchant)
+            .unwrap()
+            .settled_cycle_count,
         3
     );
 }
@@ -5534,7 +5537,9 @@ fn test_mutual_escrow_settlement_full_refund() {
     assert_eq!(escrow.released_amount, 1_000);
 
     // Cannot settle again
-    assert!(orbit.try_mutual_escrow_settlement(&escrow_id, &1_000, &0).is_err());
+    assert!(orbit
+        .try_mutual_escrow_settlement(&escrow_id, &1_000, &0)
+        .is_err());
 }
 
 #[test]
@@ -5616,8 +5621,12 @@ fn test_mutual_escrow_settlement_partial_split_and_balance_conservation() {
 
     // Balance conservation: remaining balance is 500. Split total must equal 500.
     // If sum is 499 or 501, it must fail!
-    assert!(orbit.try_mutual_escrow_settlement(&escrow_id, &250, &200).is_err());
-    assert!(orbit.try_mutual_escrow_settlement(&escrow_id, &300, &300).is_err());
+    assert!(orbit
+        .try_mutual_escrow_settlement(&escrow_id, &250, &200)
+        .is_err());
+    assert!(orbit
+        .try_mutual_escrow_settlement(&escrow_id, &300, &300)
+        .is_err());
 
     // Valid partial split: employer 200, contractor 300
     orbit.mutual_escrow_settlement(&escrow_id, &200, &300);
@@ -5643,6 +5652,8 @@ fn test_mutual_escrow_settlement_bypasses_dispute_and_arbiter() {
     let token_admin_client = StellarAssetClient::new(&env, &token_address);
 
     token_admin_client.mint(&employer, &1_000);
+    // Covers the 5% dispute bond (#373)
+    token_admin_client.mint(&contractor, &50);
 
     let contract_id = env.register(OrbitContract, ());
     let orbit = OrbitContractClient::new(&env, &contract_id);
@@ -5671,7 +5682,9 @@ fn test_mutual_escrow_settlement_bypasses_dispute_and_arbiter() {
     assert_eq!(escrow.status, MilestoneEscrowStatus::SettledMutual);
 
     // Later arbiter resolution is blocked
-    assert!(orbit.try_resolve_dispute(&arbiter, &escrow_id, &500, &500).is_err());
+    assert!(orbit
+        .try_resolve_dispute(&arbiter, &escrow_id, &500, &500)
+        .is_err());
 }
 
 // ---------------------------------------------------------------------------
@@ -5742,7 +5755,8 @@ fn test_prune_vault_expired_and_exhausted_is_pruned() {
     orbit.pull_funds(&user, &merchant);
 
     // Advance sequence past expiration_ledger + 172,800
-    env.ledger().set_sequence_number(expiration_ledger + PRUNE_EXPIRATION_THRESHOLD_LEDGERS + 1);
+    env.ledger()
+        .set_sequence_number(expiration_ledger + PRUNE_EXPIRATION_THRESHOLD_LEDGERS + 1);
 
     orbit.prune_vault(&user, &merchant, &caller);
     assert!(orbit.get_vault(&user, &merchant).is_none());
@@ -5848,7 +5862,9 @@ fn test_batch_disburse_multisig_threshold_and_replay_prevention() {
             signature: sig1.clone(),
         },
     ];
-    assert!(orbit.try_batch_disburse_multisig(&batch_id, &single_sig).is_err());
+    assert!(orbit
+        .try_batch_disburse_multisig(&batch_id, &single_sig)
+        .is_err());
 
     // 2. Duplicate signatures revert
     let dup_sigs = soroban_sdk::vec![
@@ -5862,7 +5878,9 @@ fn test_batch_disburse_multisig_threshold_and_replay_prevention() {
             signature: sig1.clone(),
         },
     ];
-    assert!(orbit.try_batch_disburse_multisig(&batch_id, &dup_sigs).is_err());
+    assert!(orbit
+        .try_batch_disburse_multisig(&batch_id, &dup_sigs)
+        .is_err());
 
     // 3. Unauthorized signer reverts
     let bad_sigs = soroban_sdk::vec![
@@ -5876,7 +5894,9 @@ fn test_batch_disburse_multisig_threshold_and_replay_prevention() {
             signature: sig_outsider.clone(),
         },
     ];
-    assert!(orbit.try_batch_disburse_multisig(&batch_id, &bad_sigs).is_err());
+    assert!(orbit
+        .try_batch_disburse_multisig(&batch_id, &bad_sigs)
+        .is_err());
 
     // 4. Valid 2-of-3 signatures submitted by a third-party relayer succeeds atomically!
     let valid_sigs = soroban_sdk::vec![
@@ -5899,7 +5919,9 @@ fn test_batch_disburse_multisig_threshold_and_replay_prevention() {
     assert_eq!(token_client.balance(&sender), 300); // 1000 - 700
 
     // 5. Replay attempt reverts because nonce was consumed and proposal was executed!
-    assert!(orbit.try_batch_disburse_multisig(&batch_id, &valid_sigs).is_err());
+    assert!(orbit
+        .try_batch_disburse_multisig(&batch_id, &valid_sigs)
+        .is_err());
 }
 
 #[test]

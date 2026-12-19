@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 // Automated recurring plan price indexation & inflation adjustment (#164)
 //
 // Long-term B2B retainer plans frequently carry scheduled price adjustments
@@ -402,7 +403,7 @@ const registerPriceIndexationRoutes = (app, getSupabase, authenticateMerchant, {
             res.status(200).json({ price_schedules: data ?? [] });
         } catch (err) {
             console.error('Error listing price schedules:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -451,7 +452,7 @@ const registerPriceIndexationRoutes = (app, getSupabase, authenticateMerchant, {
             res.status(201).json({ message: 'Price change scheduled', price_schedule: data });
         } catch (err) {
             console.error('Error scheduling price change:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -483,7 +484,7 @@ const registerPriceIndexationRoutes = (app, getSupabase, authenticateMerchant, {
             res.status(200).json({ message: 'Price schedule cancelled', price_schedule: data });
         } catch (err) {
             console.error('Error cancelling price schedule:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -495,7 +496,7 @@ const registerPriceIndexationRoutes = (app, getSupabase, authenticateMerchant, {
             res.status(200).json(metrics);
         } catch (err) {
             console.error('Error processing price schedules:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 
@@ -508,7 +509,7 @@ const registerPriceIndexationRoutes = (app, getSupabase, authenticateMerchant, {
             res.status(result.status).json(result.body);
         } catch (err) {
             console.error('Error authorizing price change:', err);
-            res.status(500).json({ error: err.message });
+            sendServerError(res, err);
         }
     });
 };

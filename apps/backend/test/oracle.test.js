@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { Keypair, StrKey, Account, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
 import app from '../index.js';
-import { makeApiKey } from './helpers.js';
+import { makeApiKey, makeWalletProof } from './helpers.js';
 import {
   SUPPORTED_PAIRS,
   USDC_DECIMALS,
@@ -70,6 +70,8 @@ const makeSupabase = ({ rows = {}, singles = {}, errors = {} } = {}) => {
       update: vi.fn(() => q),
       delete: vi.fn(() => q),
       eq: vi.fn(() => q),
+      is: vi.fn(() => q),
+      gt: vi.fn(() => q),
       gte: vi.fn(() => q),
       lte: vi.fn(() => q),
       order: vi.fn(() => q),
@@ -702,10 +704,14 @@ describe('route: POST /subscriptions (quote capture)', () => {
     app.locals.rateLimiters.apiKey.reset();
   };
 
-  const subscribe = () =>
-    request(app)
+  const customer = Keypair.random();
+  const subscribe = async () => {
+    const { proof, row } = await makeWalletProof(customer, validPlanId);
+    supabase.singles.customer_portal_challenges = row;
+    return request(app)
       .post('/subscriptions')
-      .send({ plan_id: validPlanId, customer_wallet_address: validStellarAddress });
+      .send({ plan_id: validPlanId, customer_wallet_address: customer.publicKey(), wallet_proof: proof });
+  };
 
   const insertedSubscription = () => supabase.queries.subscriptions.insert.mock.calls[0][0][0];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -64,6 +64,8 @@ import { NotificationDrawer } from "./drawers/notification-drawer";
 import { WalletPopover } from "@/components/layout/wallet-popover";
 import { NotificationToasts } from "./notification-toasts";
 import { DOCS_URL } from "@/lib/links";
+import { isDemoModeSession } from "@/lib/demo-mode";
+import { fetchPlans } from "@/lib/api";
 
 export function DashboardShell() {
   const t = useTranslations("Dashboard");
@@ -86,8 +88,13 @@ export function DashboardShell() {
   const [isDeployModalOpen, setIsDeployModalOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
+  const isDemoMode = isDemoModeSession(user?.id);
   const [payrollAutoUpload, setPayrollAutoUpload] = useState(false);
-  const [plans, setPlans] = useState<SubscriptionPlan[]>(INITIAL_PLANS);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>(() =>
+    isDemoMode ? INITIAL_PLANS : []
+  );
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [plansError, setPlansError] = useState<string | null>(null);
   const [subscribers, setSubscribers] = useState(INITIAL_SUBSCRIBERS);
   const [toastNotification, setToastNotification] = useState<{
     type: "success" | "error";
@@ -216,6 +223,35 @@ export function DashboardShell() {
     const timer = setTimeout(() => setToastNotification(null), 3500);
     return () => clearTimeout(timer);
   }, [toastNotification]);
+
+  const loadPlans = useCallback(async (signal?: AbortSignal) => {
+    if (isDemoMode) {
+      setPlans(INITIAL_PLANS);
+      setPlansError(null);
+      setPlansLoading(false);
+      return;
+    }
+    setPlansLoading(true);
+    setPlansError(null);
+    try {
+      const loaded = await fetchPlans(signal);
+      setPlans(loaded);
+    } catch (err) {
+      if (!signal?.aborted) {
+        setPlansError(err instanceof Error ? err.message : "Failed to load plans");
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setPlansLoading(false);
+      }
+    }
+  }, [isDemoMode]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadPlans(controller.signal);
+    return () => controller.abort();
+  }, [loadPlans]);
 
   if (!user) return null;
 
@@ -719,7 +755,15 @@ export function DashboardShell() {
             />
           )}
 
-          {activeTab === "plans" && <PlansView />}
+          {activeTab === "plans" && (
+            <PlansView
+              plans={plans}
+              loading={plansLoading}
+              error={plansError}
+              onRetry={() => void loadPlans()}
+              onPlanCreated={handleCreatePlan}
+            />
+          )}
 
           {activeTab === "subscribers" && <SubscribersView />}
           {activeTab === "retention" && <RetentionView />}

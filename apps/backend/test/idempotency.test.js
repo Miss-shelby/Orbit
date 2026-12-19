@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { Keypair, StrKey, Account, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
 import app from '../index.js';
-import { makeApiKey } from './helpers.js';
+import { makeApiKey, makeWalletProof } from './helpers.js';
 import { hashRequestBody } from '../idempotency.js';
 
 describe('Idempotency keys and billing locks', () => {
@@ -195,7 +195,17 @@ describe('Idempotency keys and billing locks', () => {
   });
 
   describe('POST /subscriptions with Idempotency-Key', () => {
-    const subscriptionBody = { plan_id: validPlanId, customer_wallet_address: validStellarAddress };
+    const customer = Keypair.random();
+    const signedFields = { plan_id: validPlanId, customer_wallet_address: customer.publicKey() };
+    let subscriptionBody;
+
+    beforeEach(async () => {
+      const { proof, row } = await makeWalletProof(customer, validPlanId);
+      subscriptionBody = { ...signedFields, wallet_proof: proof };
+      mockSupabase.is = vi.fn().mockReturnThis();
+      mockSupabase.gt = vi.fn().mockReturnThis();
+      mockSupabase.maybeSingle.mockResolvedValue({ data: row, error: null });
+    });
 
     it('scopes the key to the merchant that owns the plan', async () => {
       mockSupabase.single
@@ -208,6 +218,8 @@ describe('Idempotency keys and billing locks', () => {
       expect(mockSupabase.rpc).toHaveBeenCalledWith('claim_idempotency_key', expect.objectContaining({
         p_merchant_id: validMerchantId,
         p_request_path: '/subscriptions',
+        // The single-use proof is excluded, so a retry with a fresh one still matches
+        p_request_hash: hashRequestBody(signedFields),
       }));
       expect(finalizeCall()).toMatchObject({ status: 'completed', response_code: 201 });
     });

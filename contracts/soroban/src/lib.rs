@@ -3,9 +3,12 @@
 #![allow(clippy::too_many_arguments)]
 
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractimpl, contracttype, panic_with_error,
-    symbol_short, token, Address, Bytes, BytesN, Env, String, Symbol, Vec,
+    contract, contractclient, contractimpl, contracttype, panic_with_error, symbol_short, token,
+    Address, Bytes, BytesN, Env, String, Symbol, Vec,
 };
+
+pub mod errors;
+pub use errors::{DelegatedAuthError, OrbitContractError};
 
 /// Approximate duration of one Stellar ledger in seconds (~5 seconds per ledger).
 pub const SECONDS_PER_LEDGER: u64 = 5;
@@ -39,49 +42,6 @@ pub const UNLIMITED_LIFETIME_CAP: i128 = -1;
 
 /// Domain separator for the canonical Merkle reward leaf preimage.
 pub const REWARD_LEAF_DOMAIN: &[u8] = b"orbit:reward:leaf:v1";
-
-/// Structured errors for the #300/#302 features. Existing entrypoints keep
-/// their historical assertion messages; new guards expose stable codes.
-#[contracterror]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum OrbitContractError {
-    InvalidMerkleProof = 300,
-    AlreadyClaimed = 301,
-    MissingMerkleRoot = 302,
-    InvalidRewardAmount = 303,
-    UnauthorizedRootUpdate = 304,
-    InvalidMerkleRoot = 305,
-    VaultExpired = 306,
-    LifetimeCapExceeded = 307,
-    InvalidVaultLimit = 308,
-    /// #223: fund-moving entrypoints are disabled by the circuit breaker.
-    EmergencyPaused = 309,
-    /// #226: a pull would breach the rolling-window cumulative cap.
-    RateLimitExceeded = 310,
-    /// #226: invalid window duration or cumulative ceiling.
-    InvalidRateLimit = 311,
-    /// #224: fee basis points exceed the 10% ceiling.
-    InvalidFeeConfig = 312,
-    /// #223: caller is not the configured protocol admin.
-    UnauthorizedAdmin = 313,
-    /// #225: malformed milestone escrow configuration.
-    InvalidMilestoneEscrow = 314,
-    /// #225: milestone already released or escrow finalized.
-    MilestoneAlreadyReleased = 315,
-    /// #225: dispute resolution attempted on a non-disputed escrow.
-    MilestoneNotDisputed = 316,
-    /// #225: dispute splits do not add up to the remaining balance.
-    InvalidDisputeSplit = 317,
-    /// #353: the vault is frozen, either by its subscriber (`pause_vault`) or by
-    /// the merchant (`batch_pause_vaults`). Pulls revert with this code.
-    VaultPaused = 318,
-    /// #363: revenue split basis points do not add up to exactly 10,000.
-    RevenueSplitBpsMismatch = 319,
-    /// #363: revenue split list is empty, too long, has a zero share or a
-    /// duplicate recipient.
-    InvalidRevenueSplit = 320,
-}
 
 /// Sentinel `pull_sequence` for a vault that has never settled a pull.
 /// Lets the very first pull through while every later pull must advance the
@@ -191,24 +151,6 @@ pub struct DelegatedVaultAuth {
 
 /// Cap cryptographic checks and storage writes in one batch transaction.
 pub const MAX_DELEGATED_VAULT_BATCH: u32 = 20;
-
-/// Errors returned by `create_vault_delegated` (#296).
-#[contracterror]
-#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-#[repr(u32)]
-pub enum DelegatedAuthError {
-    /// The subscriber cannot have produced an Ed25519 signature (not an
-    /// Ed25519 account address). A signature that fails verification against
-    /// the subscriber's key is rejected by the host's Ed25519 check, which
-    /// aborts the invocation before this error could be returned.
-    InvalidSignature = 1,
-    /// `nonce` is not the subscriber's current nonce: replayed or stale.
-    InvalidNonce = 2,
-    /// The current ledger is past `expiry_ledger`.
-    SignatureExpired = 3,
-    /// `amount` or `interval_ledgers` is not positive, or the interval overflows.
-    InvalidAuthorization = 4,
-}
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1291,9 +1233,7 @@ fn save_vault(env: &Env, key: &VaultKey, vault: &VaultData) {
     let schema_key = vault_schema_key(key);
     env.storage().persistent().set(&schema_key, &true);
     let billing_schema_key = vault_billing_schema_key(key);
-    env.storage()
-        .persistent()
-        .set(&billing_schema_key, &true);
+    env.storage().persistent().set(&billing_schema_key, &true);
     let (threshold, extend_to) = calculate_ttl_params(vault.interval_seconds);
     env.storage()
         .persistent()
@@ -1626,13 +1566,13 @@ fn save_milestone_escrow(env: &Env, escrow: &MilestoneEscrow) {
     );
 }
 
-fn shareholder_weight(state: &RevenuePoolState, shareholder: &Address) -> u32 {
+fn shareholder_weight(env: &Env, state: &RevenuePoolState, shareholder: &Address) -> u32 {
     for entry in state.pool.shareholders.iter() {
         if entry.0 == *shareholder {
             return entry.1;
         }
     }
-    panic!("Address is not a shareholder")
+    panic_with_error!(env, OrbitContractError::NotAShareholder)
 }
 
 fn clear_recovery_state(env: &Env, user: &Address, merchant: &Address) {
@@ -1659,11 +1599,9 @@ fn remove_vault(env: &Env, user: &Address, merchant: &Address) {
 
     if has_fixed {
         let vault = load_vault(env, &key).expect("Vault missing");
-        let commitment_end = u64::from(vault.created_ledger)
-            .saturating_add(vault.min_commitment_ledgers);
-        if u64::from(env.ledger().sequence()) < commitment_end
-            && vault.early_cancellation_fee > 0
-        {
+        let commitment_end =
+            u64::from(vault.created_ledger).saturating_add(vault.min_commitment_ledgers);
+        if u64::from(env.ledger().sequence()) < commitment_end && vault.early_cancellation_fee > 0 {
             token::Client::new(env, &vault.token).transfer_from(
                 &env.current_contract_address(),
                 user,
@@ -1997,7 +1935,7 @@ impl OrbitContract {
             .persistent()
             .get(&pool_key)
             .expect("Revenue pool does not exist");
-        let weight = i128::from(shareholder_weight(&state, &shareholder));
+        let weight = i128::from(shareholder_weight(&env, &state, &shareholder));
         let gross_entitlement = weight
             .checked_mul(state.acc_per_share)
             .expect("Dividend entitlement overflow")
@@ -3160,7 +3098,10 @@ impl OrbitContract {
         let is_cancelled = vault.payment_status == PAYMENT_CANCELLED;
         let seq = env.ledger().sequence();
         let is_expired_and_exhausted = if vault.expiration_ledger != UNLIMITED_EXPIRATION_LEDGER
-            && seq > vault.expiration_ledger.saturating_add(PRUNE_EXPIRATION_THRESHOLD_LEDGERS)
+            && seq
+                > vault
+                    .expiration_ledger
+                    .saturating_add(PRUNE_EXPIRATION_THRESHOLD_LEDGERS)
         {
             let zero_cap = vault.lifetime_cap_amount != UNLIMITED_LIFETIME_CAP
                 && vault.total_pulled_amount >= vault.lifetime_cap_amount;
@@ -3207,18 +3148,17 @@ impl OrbitContract {
     ) {
         user.require_auth();
         merchant.require_auth();
-        assert!(early_cancellation_fee >= 0, "Cancellation fee cannot be negative");
+        assert!(
+            early_cancellation_fee >= 0,
+            "Cancellation fee cannot be negative"
+        );
         let key = vault_key(&user, &merchant);
         let mut vault = load_vault(&env, &key).expect("Vault does not exist");
         vault.min_commitment_ledgers = min_commitment_ledgers;
         vault.early_cancellation_fee = early_cancellation_fee;
         save_vault(&env, &key, &vault);
         env.events().publish(
-            (
-                Symbol::new(&env, "cancel_terms_set"),
-                user,
-                merchant,
-            ),
+            (Symbol::new(&env, "cancel_terms_set"), user, merchant),
             (min_commitment_ledgers, early_cancellation_fee),
         );
     }
@@ -3235,7 +3175,10 @@ impl OrbitContract {
         let mut previous_cycle = 0u32;
         let mut previous_discount = 0u32;
         for tier in tiers.iter() {
-            assert!(tier.cycle_count > previous_cycle, "Loyalty cycle thresholds must increase");
+            assert!(
+                tier.cycle_count > previous_cycle,
+                "Loyalty cycle thresholds must increase"
+            );
             assert!(
                 tier.discount_bps > 0 && tier.discount_bps < BPS_DENOMINATOR as u32,
                 "Loyalty discount must be between 1 and 9999 basis points"
@@ -3252,11 +3195,7 @@ impl OrbitContract {
         vault.loyalty_discount_schedule = tiers.clone();
         save_vault(&env, &key, &vault);
         env.events().publish(
-            (
-                Symbol::new(&env, "loyalty_schedule_set"),
-                user,
-                merchant,
-            ),
+            (Symbol::new(&env, "loyalty_schedule_set"), user, merchant),
             tiers.len(),
         );
     }
@@ -3269,9 +3208,7 @@ impl OrbitContract {
         };
         assert!(env.storage().persistent().has(&key), "Vault does not exist");
         env.storage().persistent().remove(&key);
-        env.storage()
-            .persistent()
-            .remove(&vault_schema_key(&key));
+        env.storage().persistent().remove(&vault_schema_key(&key));
         env.storage()
             .persistent()
             .remove(&vault_billing_schema_key(&key));
@@ -4557,10 +4494,7 @@ impl OrbitContract {
                 proposal.approvers.contains(&sig.signer),
                 "signer not authorized"
             );
-            assert!(
-                !verified_signers.contains(&sig.signer),
-                "duplicate signer"
-            );
+            assert!(!verified_signers.contains(&sig.signer), "duplicate signer");
             verify_meta_signature(&env, &sig.signer, &digest, &sig.signature);
             verified_signers.push_back(sig.signer);
         }
@@ -5880,10 +5814,20 @@ impl OrbitContract {
             );
         }
 
+        if data.tokens.len() != data.amounts_per_interval.len() {
+            panic_with_error!(&env, OrbitContractError::InvalidBasketVault);
+        }
+
         let contract = env.current_contract_address();
         for i in 0..data.tokens.len() {
-            let token = data.tokens.get(i).unwrap();
-            let amount = data.amounts_per_interval.get(i).unwrap();
+            let token = data
+                .tokens
+                .get(i)
+                .unwrap_or_else(|| panic_with_error!(&env, OrbitContractError::InvalidBasketVault));
+            let amount = data
+                .amounts_per_interval
+                .get(i)
+                .unwrap_or_else(|| panic_with_error!(&env, OrbitContractError::InvalidBasketVault));
             token::Client::new(&env, &token).transfer_from(&contract, &user, &merchant, &amount);
         }
 
@@ -6720,7 +6664,7 @@ impl OrbitContract {
         // Custody bond from claimant to contract
         token::Client::new(&env, &escrow.token).transfer(
             &caller,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &bond_amount,
         );
 
@@ -6780,23 +6724,19 @@ impl OrbitContract {
         let token_client = token::Client::new(&env, &escrow.token);
 
         if employer_split > 0 {
-            token_client.transfer(
-                &contract,
-                &escrow.employer,
-                &employer_split,
-            );
+            token_client.transfer(&contract, &escrow.employer, &employer_split);
         }
         if contractor_split > 0 {
-            token_client.transfer(
-                &contract,
-                &escrow.contractor,
-                &contractor_split,
-            );
+            token_client.transfer(&contract, &escrow.contractor, &contractor_split);
         }
 
         // Adjudicate dispute bond if one was staked (#373)
         let bond_key = DataKey::MilestoneDisputeBond(escrow_id);
-        if let Some(bond) = env.storage().persistent().get::<_, DisputeBondRecord>(&bond_key) {
+        if let Some(bond) = env
+            .storage()
+            .persistent()
+            .get::<_, DisputeBondRecord>(&bond_key)
+        {
             env.storage().persistent().remove(&bond_key);
             if frivolous {
                 // Forfeit bond to counterparty (respondent)
@@ -6811,7 +6751,11 @@ impl OrbitContract {
                 token_client.transfer(&contract, &bond.claimant, &bond.amount);
             }
             env.events().publish(
-                (Symbol::new(&env, "dispute_bond_settled"), escrow_id, bond.claimant),
+                (
+                    Symbol::new(&env, "dispute_bond_settled"),
+                    escrow_id,
+                    bond.claimant,
+                ),
                 (bond.amount, frivolous),
             );
         }
@@ -6829,6 +6773,25 @@ impl OrbitContract {
     pub fn resolve_dispute(
         env: Env,
         arbiter: Address,
+        escrow_id: u64,
+        employer_split: i128,
+        contractor_split: i128,
+    ) {
+        Self::resolve_dispute_with_ruling(
+            env,
+            arbiter,
+            escrow_id,
+            employer_split,
+            contractor_split,
+            false,
+        );
+    }
+
+    /// Mutual dual-signature release bypassing arbiter intervention (#346).
+    /// Both employer and contractor must authorize.
+    /// Balances must be conserved: employer_split + contractor_split == total deposited escrow balance remaining.
+    pub fn mutual_escrow_settlement(
+        env: Env,
         escrow_id: u64,
         employer_split: i128,
         contractor_split: i128,
@@ -6877,16 +6840,6 @@ impl OrbitContract {
         env.events().publish(
             (Symbol::new(&env, "mutual_escrow_settled"), escrow_id),
             (employer_split, contractor_split),
-        );
-    }
-
-        Self::resolve_dispute_with_ruling(
-            env,
-            arbiter,
-            escrow_id,
-            employer_split,
-            contractor_split,
-            false,
         );
     }
 
@@ -7163,10 +7116,7 @@ pub fn batch_disburse_multisig_digest(
 /// Unlike the single-vault digest it binds the signature specifically to the
 /// batch entrypoint. It also binds the contract and network to prevent replay
 /// on a different deployment or network. The signature itself is excluded.
-pub fn delegated_batch_vault_digest(
-    env: &Env,
-    authorization: &DelegatedVaultAuth,
-) -> BytesN<32> {
+pub fn delegated_batch_vault_digest(env: &Env, authorization: &DelegatedVaultAuth) -> BytesN<32> {
     use soroban_sdk::xdr::ToXdr;
     let mut data = env.current_contract_address().to_xdr(env);
     data.append(&Bytes::from_array(
@@ -7414,9 +7364,9 @@ mod test_batch_pause;
 #[cfg(test)]
 mod test_upgrade;
 
+mod test_issues_223_226;
 #[cfg(test)]
 mod test_revenue_splits_batch;
-mod test_issues_223_226;
 
 #[cfg(test)]
 mod test_batch_cancel;

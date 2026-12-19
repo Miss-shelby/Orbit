@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { X, Check, Copy, Package, Sparkles, Code2, ArrowRight } from "lucide-react";
 import { SubscriptionPlan } from "../dashboard-types";
+import { useAuth } from "@/lib/auth-context";
+import { isDemoModeSession } from "@/lib/demo-mode";
+import { createPlan } from "@/lib/api";
 
 interface CreatePlanModalProps {
   isOpen: boolean;
@@ -11,6 +14,8 @@ interface CreatePlanModalProps {
 }
 
 export function CreatePlanModal({ isOpen, onClose, onCreatePlan }: CreatePlanModalProps) {
+  const { user } = useAuth();
+  const isDemoMode = isDemoModeSession(user?.id);
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [currency, setCurrency] = useState<"USDC" | "EURC">("USDC");
   const [billingModel, setBillingModel] = useState<"fixed" | "tiered" | "metered">("fixed");
@@ -22,20 +27,46 @@ export function CreatePlanModal({ isOpen, onClose, onCreatePlan }: CreatePlanMod
   const [description, setDescription] = useState("");
   const [createdPlan, setCreatedPlan] = useState<SubscriptionPlan | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   if (!isOpen) return null;
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0.1 || ![7,30,90,365].includes(Number(intervalDays))) return;
+    setSubmitError("");
+
+    const parsedAmount = parseFloat(amount) || 29;
+    const parsedDays = parseInt(intervalDays, 10) || 30;
+
+    if (!isDemoMode) {
+      setSubmitting(true);
+      try {
+        const persisted = await createPlan({
+          name: name.trim(),
+          currency,
+          usdc_amount: Math.round(parsedAmount * 10_000_000),
+          interval_seconds: parsedDays * 86400,
+        });
+        onCreatePlan(persisted);
+        setCreatedPlan(persisted);
+        setStep(5);
+      } catch (err) {
+        setSubmitError(err instanceof Error ? err.message : "Failed to create plan");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const newPlanId = `plan_${name.toLowerCase().replace(/[^a-z0-9]/g, "_").slice(0, 12)}_${crypto.randomUUID().slice(0, 8)}`;
     const newPlan: SubscriptionPlan = {
       id: newPlanId,
       name: name.trim(),
-      amount: parseFloat(amount) || 29,
+      amount: parsedAmount,
       currency,
-      intervalDays: parseInt(intervalDays, 10) || 30,
+      intervalDays: parsedDays,
       network: "stellar-testnet",
       activeSubscribers: 0,
       status: "active",
@@ -59,6 +90,8 @@ export function CreatePlanModal({ isOpen, onClose, onCreatePlan }: CreatePlanMod
     setDescription("");
     setCreatedPlan(null);
     setCopiedSnippet(false);
+    setSubmitError("");
+    setSubmitting(false);
     onClose();
   };
 
@@ -212,7 +245,7 @@ export default function CheckoutButton() {
         {step >= 1 && step <= 4 && <div className="px-6 pb-2 text-xs text-neutral-500">Step {step} of 4 · {["Basics", "Billing model", "Trial and grace", "Review"][step - 1]}</div>}
         {step === 2 && <div className="p-6 space-y-4"><h4 className="font-semibold text-sm">Billing model</h4><label className="block text-xs">Currency <select className="block w-full border rounded p-2 mt-1" value={currency} onChange={e => setCurrency(e.target.value as "USDC" | "EURC")}><option>USDC</option><option>EURC</option></select></label><label className="block text-xs">Pricing <select className="block w-full border rounded p-2 mt-1" value={billingModel} onChange={e => setBillingModel(e.target.value as typeof billingModel)}><option value="fixed">Fixed recurring</option><option value="tiered">Tiered volume (preview only)</option><option value="metered">Base fee + metered usage (preview only)</option></select></label>{billingModel !== "fixed" && <p role="status" className="text-xs text-amber-700">The current plan API supports fixed recurring amounts only. Advanced billing cannot be deployed until the backend supports it.</p>}<div className="flex justify-between"><button onClick={() => setStep(1)} className="button button-secondary px-4 py-2 text-xs">Back</button><button onClick={() => setStep(3)} className="button button-primary px-4 py-2 text-xs">Next</button></div></div>}
         {step === 3 && <div className="p-6 space-y-4"><h4 className="font-semibold text-sm">Trial &amp; grace periods</h4>{[["Trial days",trialDays,setTrialDays],["Grace period days",graceDays,setGraceDays]] .map(([label,value,setter]) => <label key={label as string} className="block text-xs">{label as string}<input type="number" min="0" max="365" value={value as string} onChange={e => (setter as (value:string)=>void)(e.target.value)} className="block w-full border rounded p-2 mt-1" /></label>)}<div className="flex justify-between"><button onClick={() => setStep(2)} className="button button-secondary px-4 py-2 text-xs">Back</button><button disabled={[trialDays,graceDays].some(v => !/^\d+$/.test(v) || Number(v) > 365)} onClick={() => setStep(4)} className="button button-primary px-4 py-2 text-xs">Review</button></div></div>}
-        {step === 4 && <div className="p-6 space-y-4"><h4 className="font-semibold text-sm">Checkout preview</h4><div className="rounded-xl border p-4 space-y-2"><p className="font-bold">{name}</p><p className="text-xs">{description}</p><p className="text-xl font-bold">{amount} {currency} / {intervalDays} days</p><p className="text-xs text-neutral-500">{billingModel} · {trialDays} trial days · {graceDays} grace days</p></div><p className="text-xs text-amber-700">Only fixed recurring pricing is supported by the current backend. Trial and grace settings are preview-only.</p><div className="flex justify-between"><button onClick={() => setStep(3)} className="button button-secondary px-4 py-2 text-xs">Back</button><button disabled={billingModel !== "fixed" || currency !== "USDC" || Number(trialDays) !== 0 || Number(graceDays) !== 0} onClick={() => handleCreate({preventDefault: () => {}} as React.FormEvent)} className="button button-primary px-4 py-2 text-xs">Create supported plan</button></div></div>}
+        {step === 4 && <div className="p-6 space-y-4"><h4 className="font-semibold text-sm">Checkout preview</h4><div className="rounded-xl border p-4 space-y-2"><p className="font-bold">{name}</p><p className="text-xs">{description}</p><p className="text-xl font-bold">{amount} {currency} / {intervalDays} days</p><p className="text-xs text-neutral-500">{billingModel} · {trialDays} trial days · {graceDays} grace days</p></div><p className="text-xs text-amber-700">Only fixed recurring pricing is supported by the current backend. Trial and grace settings are preview-only.</p>{submitError && <p role="alert" className="text-xs text-red-700">{submitError}</p>}<div className="flex justify-between"><button onClick={() => setStep(3)} className="button button-secondary px-4 py-2 text-xs">Back</button><button disabled={submitting || billingModel !== "fixed" || currency !== "USDC" || Number(trialDays) !== 0 || Number(graceDays) !== 0} onClick={() => void handleCreate({preventDefault: () => {}} as React.FormEvent)} className="button button-primary px-4 py-2 text-xs">{submitting ? "Creating..." : "Create supported plan"}</button></div></div>}
         {/* Step 5: Code Snippet Drawer */}
         {step === 5 && createdPlan && (
           <div className="p-6 space-y-5">

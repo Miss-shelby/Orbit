@@ -8,7 +8,7 @@ import { Brand } from "@/components/layout/brand";
 import { connectFreighter } from "@/lib/freighter";
 import { ORBIT_API_URL } from "@/lib/api";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
-import { createCheckoutVault } from "@/lib/checkout-soroban";
+import { createCheckoutVault, proveWallet } from "@/lib/checkout-soroban";
 import { DunningGraceBanner } from "@/components/dashboard/dunning-grace-banner";
 
 interface HostedLinkOptions {
@@ -133,13 +133,18 @@ export default function HostedCheckoutPage({ params }: { params: Promise<{ id: s
     setProcessing(true); setError("");
     try {
       const recurring = plan.type !== "one_time";
+      // Signed before any payment, so declining it costs the customer nothing (#411)
+      const walletProof = await proveWallet(ORBIT_API_URL, plan.id, address);
       const result = await createCheckoutVault({ address, merchant: plan.merchants.wallet_address,
         amount: Number(plan.usdc_amount), interval: Number(plan.interval_seconds), cycles: recurring ? 12 : 1 });
-      const response = await fetch(`${ORBIT_API_URL}/subscriptions`, { method: "POST", headers: { "content-type": "application/json" },
+      const recordSubscription = (proof: typeof walletProof) => fetch(`${ORBIT_API_URL}/subscriptions`, { method: "POST", headers: { "content-type": "application/json" },
         // The email was collected but never sent, so merchants had no way to reach the
         // subscriber; it now backs the dashboard's balance reminders (#298).
-        body: JSON.stringify({ plan_id: plan.id, customer_wallet_address: address,
+        body: JSON.stringify({ plan_id: plan.id, customer_wallet_address: address, wallet_proof: proof,
           ...(customerEmail.trim() ? { metadata: { customer_email: customerEmail.trim() } } : {}) }) });
+      let response = await recordSubscription(walletProof);
+      // The proof can expire during a slow on-chain handshake; the vault already exists, so sign again
+      if (response.status === 401) response = await recordSubscription(await proveWallet(ORBIT_API_URL, plan.id, address));
       const recovering = new URLSearchParams(window.location.search).get("recovery") === "true";
       // Recovery renews an existing allowance; the subscription stays past_due
       // until the merchant settles a real pull. An existing record is expected.

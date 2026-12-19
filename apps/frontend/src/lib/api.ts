@@ -1,5 +1,6 @@
 import {
   SubscriberRecord,
+  SubscriptionPlan,
   WebhookEndpoint,
   WebhookDeliveryLog,
   PaymentTimelineEvent,
@@ -13,9 +14,123 @@ export const ORBIT_API_URL =
 
 // Keep the merchant credential in memory; never place a secret in localStorage.
 let merchantApiKey = "";
+let merchantSessionToken = "";
 export function setMerchantApiKey(key: string) { merchantApiKey = key.trim(); }
+export function setMerchantSessionToken(token: string) { merchantSessionToken = token.trim(); }
 export function merchantRequestHeaders(): Record<string, string> {
-  return { "Content-Type": "application/json", ...(merchantApiKey ? { Authorization: `Bearer ${merchantApiKey}` } : {}) };
+  const credential = merchantSessionToken || merchantApiKey;
+  return { "Content-Type": "application/json", ...(credential ? { Authorization: `Bearer ${credential}` } : {}) };
+}
+
+export interface WalletAuthUser {
+  id: string;
+  name: string;
+  wallet_address: string;
+  created_at: string;
+}
+
+export async function requestWalletChallenge(address: string): Promise<{ nonce: string; message: string; expires_at: string }> {
+  const response = await fetch(new URL("/auth/wallet/challenge", ORBIT_API_URL), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ address }),
+  });
+  return handleResponse(response, "Could not start wallet sign-in");
+}
+
+export async function verifyWalletChallenge(
+  nonce: string,
+  signature: string,
+  name?: string
+): Promise<{ token: string; expires_at: string; user: WalletAuthUser }> {
+  const response = await fetch(new URL("/auth/wallet/verify", ORBIT_API_URL), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nonce, signature, name }),
+  });
+  return handleResponse(response, "Could not verify wallet signature");
+}
+
+export async function fetchWalletSession(): Promise<{ user: WalletAuthUser }> {
+  const response = await fetch(new URL("/auth/wallet/session", ORBIT_API_URL), {
+    headers: merchantRequestHeaders(),
+  });
+  if (response.status === 401) throw new Error("Wallet session expired");
+  return handleResponse(response, "Wallet session expired");
+}
+
+export async function revokeWalletSession(): Promise<void> {
+  const response = await fetch(new URL("/auth/wallet/signout", ORBIT_API_URL), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+  });
+  if (!response.ok) await handleResponse(response, "Could not sign out");
+}
+
+export async function recordPayrollBatch(input: {
+  contract_id: string;
+  token_id: string;
+  recipients: Array<{ wallet_address: string; amount: string }>;
+  total_amount: string;
+  tx_hash: string;
+}): Promise<{ batch: { id: string; tx_hash: string } }> {
+  const response = await fetch(new URL("/payroll/batches", ORBIT_API_URL), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+    body: JSON.stringify(input),
+  });
+  return handleResponse(response, "Could not save confirmed payroll batch");
+}
+
+export interface ApiMultisigProposal {
+  id: string;
+  title: string;
+  unsigned_envelope_xdr: string;
+  signed_envelope_xdr?: string | null;
+  signers: Array<{ wallet_address: string; weight: number }>;
+  signatures?: Array<{ wallet_address: string; created_at: string }>;
+  threshold: number;
+  collected_weight: number;
+  status: "collecting" | "ready" | "pending" | "broadcast" | "failed";
+  tx_hash?: string | null;
+  created_at: string;
+  expires_at?: string;
+}
+
+export async function fetchMultisigProposals(): Promise<ApiMultisigProposal[]> {
+  const response = await fetch(new URL("/multisig/proposals", ORBIT_API_URL), {
+    headers: merchantRequestHeaders(),
+  });
+  const data = await handleResponse<{ proposals: ApiMultisigProposal[] }>(response, "Could not load multisig proposals");
+  return data.proposals;
+}
+
+export async function createMultisigProposal(title: string, unsigned_envelope_xdr: string): Promise<ApiMultisigProposal> {
+  const response = await fetch(new URL("/multisig/proposals", ORBIT_API_URL), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+    body: JSON.stringify({ title, unsigned_envelope_xdr }),
+  });
+  const data = await handleResponse<{ proposal: ApiMultisigProposal }>(response, "Could not create multisig proposal");
+  return data.proposal;
+}
+
+export async function submitMultisigSignature(id: string, signed_envelope_xdr: string): Promise<void> {
+  const response = await fetch(new URL(`/multisig/${encodeURIComponent(id)}/signatures`, ORBIT_API_URL), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+    body: JSON.stringify({ signed_envelope_xdr }),
+  });
+  await handleResponse(response, "Could not submit multisig signature");
+}
+
+export async function broadcastMultisigProposal(id: string): Promise<{ tx_hash: string; status: string }> {
+  const response = await fetch(new URL(`/multisig/${encodeURIComponent(id)}/broadcast`, ORBIT_API_URL), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+    body: JSON.stringify({}),
+  });
+  return handleResponse(response, "Could not broadcast multisig proposal");
 }
 
 export interface ApiSubscriptionItem {
@@ -53,6 +168,13 @@ export interface GetSubscribersResponse {
  */
 async function handleResponse<T>(res: Response, fallbackError: string): Promise<T> {
   if (!res.ok) {
+    if (res.status === 401 && merchantSessionToken && typeof window !== "undefined") {
+      merchantSessionToken = "";
+      window.sessionStorage.removeItem("orbit_merchant_session");
+      if (!window.location.pathname.startsWith("/signin")) {
+        window.location.assign("/signin?expired=1");
+      }
+    }
     let errorMsg = `${fallbackError} (${res.status} ${res.statusText})`;
     try {
       const errorJson = await res.json();
@@ -566,4 +688,220 @@ export async function createPaymentLink(input: CreatePaymentLinkInput): Promise<
   });
   const data = await handleResponse<{ link: ApiPaymentLink }>(res, "Unable to save payment link");
   return data.link;
+}
+
+// ---------------------------------------------------------------------------
+// Plans (#401)
+// ---------------------------------------------------------------------------
+
+export interface ApiPlan {
+  id: string;
+  merchant_id: string;
+  name: string;
+  currency?: string;
+  usdc_amount?: number | string;
+  price_amount?: number | string;
+  interval_seconds: number | string;
+  created_at: string;
+}
+
+export interface CreatePlanInput {
+  name: string;
+  currency: "USDC" | "EURC";
+  usdc_amount: number;
+  interval_seconds: number;
+}
+
+export function mapApiPlanToSubscriptionPlan(item: ApiPlan): SubscriptionPlan {
+  const rawAmount = Number(item.price_amount ?? item.usdc_amount ?? 0);
+  const amount =
+    item.price_amount != null
+      ? rawAmount
+      : Number.isFinite(rawAmount)
+        ? rawAmount / 10_000_000
+        : 0;
+  const intervalSeconds = Number(item.interval_seconds || 2592000);
+  return {
+    id: item.id,
+    name: item.name,
+    amount,
+    currency: item.currency === "EURC" ? "EURC" : "USDC",
+    intervalDays: Math.max(1, Math.round(intervalSeconds / 86400)),
+    network: "stellar-testnet",
+    activeSubscribers: 0,
+    status: "active",
+    createdAt: item.created_at || new Date().toISOString(),
+  };
+}
+
+export async function fetchPlans(signal?: AbortSignal): Promise<SubscriptionPlan[]> {
+  const res = await fetch(new URL("/plans", ORBIT_API_URL).toString(), {
+    method: "GET",
+    headers: merchantRequestHeaders(),
+    signal,
+  });
+  const data = await handleResponse<{ plans?: ApiPlan[] }>(res, "Failed to load plans");
+  return (data.plans || []).map(mapApiPlanToSubscriptionPlan);
+}
+
+export async function createPlan(input: CreatePlanInput): Promise<SubscriptionPlan> {
+  const res = await fetch(new URL("/plans", ORBIT_API_URL).toString(), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+    body: JSON.stringify(input),
+  });
+  const data = await handleResponse<{ plan: ApiPlan }>(res, "Failed to create plan");
+  return mapApiPlanToSubscriptionPlan(data.plan);
+}
+
+// ---------------------------------------------------------------------------
+// Churn survey responses (#402)
+// ---------------------------------------------------------------------------
+
+export interface ApiChurnSurveyResponse {
+  id: string;
+  merchant_id: string;
+  subscriber_wallet: string;
+  plan_id: string | null;
+  reason: string;
+  comment: string | null;
+  retention_accepted: boolean;
+  created_at: string;
+}
+
+export interface SubmitChurnSurveyInput {
+  merchant_id: string;
+  subscriber_wallet: string;
+  plan_id?: string | null;
+  reason: string;
+  comment?: string | null;
+  retention_accepted?: boolean;
+}
+
+export async function submitChurnSurvey(input: SubmitChurnSurveyInput): Promise<ApiChurnSurveyResponse> {
+  const res = await fetch(new URL("/churn-surveys", ORBIT_API_URL).toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await handleResponse<{ response: ApiChurnSurveyResponse }>(
+    res,
+    "Failed to submit churn survey"
+  );
+  return data.response;
+}
+
+export async function fetchChurnSurveys(signal?: AbortSignal): Promise<ApiChurnSurveyResponse[]> {
+  const res = await fetch(new URL("/churn-surveys", ORBIT_API_URL).toString(), {
+    method: "GET",
+    headers: merchantRequestHeaders(),
+    signal,
+  });
+  const data = await handleResponse<{ responses?: ApiChurnSurveyResponse[] }>(
+    res,
+    "Failed to load churn surveys"
+  );
+  return data.responses || [];
+}
+
+// ---------------------------------------------------------------------------
+// Payroll contacts (#403)
+// ---------------------------------------------------------------------------
+
+export interface ApiPayrollContact {
+  id: string;
+  merchant_id: string;
+  name: string;
+  role: string;
+  wallet_address: string;
+  amount: number | string;
+  created_at: string;
+}
+
+export async function fetchPayrollContacts(signal?: AbortSignal): Promise<ApiPayrollContact[]> {
+  const res = await fetch(new URL("/payroll/contacts", ORBIT_API_URL).toString(), {
+    method: "GET",
+    headers: merchantRequestHeaders(),
+    signal,
+  });
+  const data = await handleResponse<{ contacts?: ApiPayrollContact[] }>(
+    res,
+    "Failed to load payroll contacts"
+  );
+  return data.contacts || [];
+}
+
+export async function savePayrollContact(input: {
+  name: string;
+  role: string;
+  wallet_address: string;
+  amount: number;
+}): Promise<ApiPayrollContact> {
+  const res = await fetch(new URL("/payroll/contacts", ORBIT_API_URL).toString(), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+    body: JSON.stringify(input),
+  });
+  const data = await handleResponse<{ contact: ApiPayrollContact }>(
+    res,
+    "Failed to save payroll contact"
+  );
+  return data.contact;
+}
+
+export async function deletePayrollContact(id: string): Promise<void> {
+  const res = await fetch(new URL(`/payroll/contacts/${encodeURIComponent(id)}`, ORBIT_API_URL).toString(), {
+    method: "DELETE",
+    headers: merchantRequestHeaders(),
+  });
+  await handleResponse<{ deleted?: boolean }>(res, "Failed to delete payroll contact");
+}
+
+export async function fetchSettledDisbursements(
+  year: number
+): Promise<Array<{ id: string; contractorAddress: string; amountUsdc: number; settledAt: string }>> {
+  const url = new URL("/api/payroll/disbursements", ORBIT_API_URL);
+  url.searchParams.set("year", String(year));
+  const res = await fetch(url.toString(), {
+    headers: merchantRequestHeaders(),
+  });
+  const data = await handleResponse<{
+    disbursements?: Array<{
+      id: string;
+      contractorAddress: string;
+      amountUsdc: number;
+      settledAt: string;
+    }>;
+  }>(res, "Failed to load settled disbursements");
+  return data.disbursements ?? [];
+}
+
+export async function fetchPayrollProposal<T = Record<string, unknown>>(
+  id: string
+): Promise<T | null> {
+  const url = new URL(`/api/payroll/proposals/${encodeURIComponent(id)}`, ORBIT_API_URL);
+  const res = await fetch(url.toString(), {
+    headers: merchantRequestHeaders(),
+  });
+  if (res.status === 404) {
+    return null;
+  }
+  const data = await handleResponse<{ proposal?: T }>(res, "Failed to load payroll proposal");
+  return (data.proposal ?? (data as unknown as T)) || null;
+}
+
+export async function submitVaultLifecycleAction(
+  action: "pause" | "resume" | "cancel",
+  payload: { walletAddress: string; merchantId?: string }
+): Promise<{ txHash?: string; status: string }> {
+  const url = new URL(`/api/vaults/${action}`, ORBIT_API_URL);
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: merchantRequestHeaders(),
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<{ txHash?: string; status: string }>(
+    res,
+    `Failed to ${action} vault`
+  );
 }

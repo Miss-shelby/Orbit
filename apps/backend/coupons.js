@@ -86,7 +86,7 @@ function calculateDiscount(plan, coupon) {
 }
 
 // Called from index.js with its existing merchant API-key authentication middleware.
-function registerCouponRoutes(app, getSupabase, authenticateMerchant) {
+function registerCouponRoutes(app, getSupabase, authenticateMerchant, couponFailureLimit) {
     app.post('/coupons', authenticateMerchant, async (req, res) => {
         const parsed = couponCreateSchema.safeParse(req.body);
         if (!parsed.success) return res.status(400).json({ error: errorMessage(parsed.error) });
@@ -146,6 +146,7 @@ function registerCouponRoutes(app, getSupabase, authenticateMerchant) {
         const supabase = getSupabase();
         if (!supabase) return res.status(500).json({ error: 'Supabase client not initialized' });
         try {
+            if (await couponFailureLimit.isBlocked(req.ip)) return couponFailureLimit.reject(res);
             const { data: plan, error: planError } = await supabase.from('plans')
                 .select('id, merchant_id, currency, usdc_amount, price_amount').eq('id', parsed.data.plan_id).maybeSingle();
             if (planError) throw planError;
@@ -154,7 +155,10 @@ function registerCouponRoutes(app, getSupabase, authenticateMerchant) {
                 .select('*').eq('merchant_id', plan.merchant_id).eq('code', normalizeCode(parsed.data.code)).maybeSingle();
             if (error) throw error;
             const reason = coupon && coupon.merchant_id !== plan.merchant_id ? 'invalid' : couponUnavailableReason(coupon);
-            if (reason) return res.status(422).json({ valid: false, reason, error: UNAVAILABLE_MESSAGES[reason] });
+            if (reason) {
+                await couponFailureLimit.recordFailure(req.ip);
+                return res.status(422).json({ valid: false, reason, error: UNAVAILABLE_MESSAGES[reason] });
+            }
             let quote;
             try { quote = calculateDiscount(plan, coupon); }
             catch { return res.status(422).json({ valid: false, reason: 'not_applicable', error: UNAVAILABLE_MESSAGES.not_applicable }); }

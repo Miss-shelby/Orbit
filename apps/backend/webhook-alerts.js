@@ -1,3 +1,4 @@
+const { sendServerError } = require('./server-error');
 const crypto = require('crypto');
 const { z } = require('zod');
 
@@ -385,7 +386,7 @@ const registerWebhookAlertRoutes = (app, getSupabase, authenticateMerchant) => {
             .from('webhook_alert_channels')
             .select('id, type, config, active, created_at')
             .eq('merchant_id', req.merchant.id);
-        if (error) return res.status(500).json({ error: error.message });
+        if (error) return sendServerError(res, error);
         res.json({ channels: data || [] });
     });
 
@@ -399,7 +400,7 @@ const registerWebhookAlertRoutes = (app, getSupabase, authenticateMerchant) => {
             .insert([{ merchant_id: req.merchant.id, type: parsed.data.type, config: parsed.data.config, active: true }])
             .select('id, type, config, active, created_at')
             .single();
-        if (error) return res.status(500).json({ error: error.message });
+        if (error) return sendServerError(res, error);
         res.status(201).json({ channel: data });
     });
 
@@ -411,7 +412,7 @@ const registerWebhookAlertRoutes = (app, getSupabase, authenticateMerchant) => {
             .delete()
             .eq('id', req.params.id)
             .eq('merchant_id', req.merchant.id);
-        if (error) return res.status(500).json({ error: error.message });
+        if (error) return sendServerError(res, error);
         res.status(204).end();
     });
 };

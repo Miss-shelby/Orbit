@@ -66,26 +66,50 @@ const touchLastUsed = (supabase, keyRow) => {
 };
 
 /**
- * Authenticates `Authorization: Bearer orb_...` requests.
+ * Authenticates merchant API keys and short-lived `oms_...` wallet sessions.
  *
  * The token is hashed and looked up by its SHA-256 digest; revoked keys, keys whose
  * stored prefix/environment disagree with the token, and keys whose merchant no longer
  * exists are all rejected with the same 401. On success binds:
  *   req.merchant = { id, name, wallet_address }
- *   req.apiKey   = { id, name, prefix, environment, tier }
+ *   req.apiKey   = { id, name, prefix, environment, tier, authType? }
  */
 const requireApiKey = (getSupabase) => async (req, res, next) => {
     const match = /^Bearer\s+(\S+)\s*$/i.exec(req.get('Authorization') ?? '');
-    if (!match) return unauthorized(res, "Missing API key: send Authorization: Bearer orb_...");
+    if (!match) return unauthorized(res, "Missing merchant credential: send a bearer API key or wallet session");
 
     const secret = match[1];
     const parsed = parseApiKey(secret);
-    if (!parsed) return unauthorized(res, "Malformed API key");
 
     const supabase = getSupabase();
     if (!supabase) return res.status(500).json({ error: "Supabase client not initialized" });
 
     try {
+        if (!parsed) {
+            if (secret.startsWith('orb_')) return unauthorized(res, "Malformed API key");
+            if (!/^oms_[0-9a-f]{64}$/.test(secret)) return unauthorized(res, "Invalid merchant credential");
+            const { data: session, error: sessionError } = await supabase
+                .from('merchant_sessions')
+                .select('id, expires_at, revoked_at, merchants(id, name, wallet_address)')
+                .eq('token_hash', hashApiKey(secret))
+                .maybeSingle();
+            if (sessionError) throw sessionError;
+            if (!session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now() || !session.merchants) {
+                return unauthorized(res, "Invalid or expired wallet session");
+            }
+            req.merchant = session.merchants;
+            req.apiKey = {
+                id: `session:${session.id}`,
+                name: 'Wallet session',
+                environment: 'session',
+                tier: 'free',
+                member_wallet: session.merchants.wallet_address,
+                authType: 'wallet_session',
+            };
+            req.merchantSession = { id: session.id };
+            return next();
+        }
+
         const { data: keyRow, error } = await supabase
             .from('api_keys')
             .select(API_KEY_SELECT)

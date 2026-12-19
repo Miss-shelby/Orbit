@@ -343,5 +343,19 @@
       "cooldown": "Un rappel a déjà été envoyé au cours des dernières 24 heures.",
       "dismiss": "Fermer"
     }
+  },
+  "RetentionView": {
+    "title": "Rétention des cohortes",
+    "subtitle": "Rétention en fin de mois issue de l’historique immuable du cycle de vie des abonnés. Le statut actuel n’est jamais projeté rétroactivement.",
+    "planIdLabel": "ID du forfait",
+    "allPlansPlaceholder": "Tous les forfaits",
+    "acquiredAfterLabel": "Acquis après le",
+    "acquiredBeforeLabel": "Acquis avant le",
+    "loadingHistory": "Chargement de l’historique…",
+    "cohortColumn": "Cohorte",
+    "acquiredColumn": "Acquis",
+    "noCohorts": "Aucune cohorte ne correspond à ces filtres.",
+    "drilldownTitle": "Détail du désabonnement",
+    "noChurnedWallets": "Aucun portefeuille désabonné dans cette cellule."
   }
 }

@@ -69,7 +69,10 @@ fn batch_onboards_multiple_subscribers_without_wallet_auth() {
         a.amount
     );
     assert_eq!(
-        client.get_vault(&user2, &merchant).unwrap().interval_seconds,
+        client
+            .get_vault(&user2, &merchant)
+            .unwrap()
+            .interval_seconds,
         86_400
     );
     assert!(env.auths().is_empty());
@@ -152,11 +155,9 @@ fn batch_rejects_expired_empty_and_tampered_entries() {
     let valid = signed(&env, &contract, &key, &user, &merchant, &token, 0);
     let mut tampered = valid.clone();
     tampered.amount += 1;
-    assert!(
-        client
-            .try_batch_create_vaults_delegated(&soroban_sdk::vec![&env, tampered])
-            .is_err()
-    );
+    assert!(client
+        .try_batch_create_vaults_delegated(&soroban_sdk::vec![&env, tampered])
+        .is_err());
     let mut expired = valid.clone();
     expired.expiry_ledger = 0;
     env.ledger().set_sequence_number(2);

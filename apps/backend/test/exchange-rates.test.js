@@ -89,7 +89,7 @@ describe('exchange rate polling', () => {
         let resolvePrimary;
         const primary = new Promise((resolve) => { resolvePrimary = resolve; });
         const fetchImpl = vi.fn().mockReturnValueOnce(primary);
-        const worker = makeWorker({ fetchImpl });
+        const worker = makeWorker({ fetchImpl, env: { EXCHANGE_RATE_PRIMARY_ORACLE: 'http' } });
 
         const first = worker.sync();
         const second = worker.sync();
@@ -137,7 +137,7 @@ describe('cache freshness and fallback hierarchy', () => {
         const snapshot = await worker.readSnapshot();
 
         expect(snapshot.fresh).toBe(false);
-        expect(snapshot.cache_status).toBe('stale');
+        expect(snapshot.cacheStatus).toBe('stale');
         expect(snapshot.fallbackUsed).toBe(true);
         expect(snapshot.prices).toEqual(goodPrices);
     });

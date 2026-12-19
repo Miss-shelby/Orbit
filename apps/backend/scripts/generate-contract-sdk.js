@@ -24,12 +24,33 @@ const toCamel = (name) => name.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase()
 const toPascal = (name) => name.replace(/(^|_)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
 const isStruct = (abi, type) => Object.prototype.hasOwnProperty.call(abi.structs, type);
 
+const isUnion = (abi, type) => (abi.unions ?? []).includes(type);
+
+// `tuple<address,vec<u32>>` -> ['address', 'vec<u32>']
+const tupleTypes = (type) => {
+    const parts = [''];
+    let depth = 0;
+    for (const char of type.slice(6, -1)) {
+        if (char === '<') depth += 1;
+        if (char === '>') depth -= 1;
+        if (char === ',' && depth === 0) parts.push('');
+        else parts[parts.length - 1] += char;
+    }
+    return parts;
+};
+
 const tsType = (abi, type, mode) => {
+    if (type.startsWith('vec<option<')) return `(${tsType(abi, type.slice(4, -1), mode)})[]`;
     if (type.startsWith('vec<')) return `${tsType(abi, type.slice(4, -1), mode)}[]`;
     if (type.startsWith('option<')) return `${tsType(abi, type.slice(7, -1), mode)} | null`;
+    if (type.startsWith('tuple<')) return `[${tupleTypes(type).map((item) => tsType(abi, item, mode)).join(', ')}]`;
+    if (type.startsWith('bytes<')) return 'Uint8Array';
     switch (type) {
+        case 'bytes':
+            return 'Uint8Array';
         case 'address':
         case 'string':
+        case 'symbol':
             return 'string';
         case 'i128':
         case 'u64':
@@ -40,6 +61,8 @@ const tsType = (abi, type, mode) => {
             return 'boolean';
         default:
             if (isStruct(abi, type)) return mode === 'decode' ? type : `${type}Input`;
+            // Unions pass through as raw ScVals in and native values out.
+            if (isUnion(abi, type)) return mode === 'decode' ? 'unknown' : 'xdr.ScVal';
             throw new Error(`Unknown ABI type: ${type}`);
     }
 };
@@ -47,8 +70,13 @@ const tsType = (abi, type, mode) => {
 const encodeExpr = (abi, type, expr) => {
     if (type.startsWith('vec<')) {
         const inner = type.slice(4, -1);
-        return `vecToScVal(${expr}.map((item) => ${encodeExpr(abi, inner, 'item')}))`;
+        return `vecToScVal(${expr}.map((item: any) => ${encodeExpr(abi, inner, 'item')}))`;
     }
+    if (type.startsWith('option<')) return `optionToScVal(${expr}, (some: any) => ${encodeExpr(abi, type.slice(7, -1), 'some')})`;
+    if (type.startsWith('tuple<')) {
+        return `vecToScVal([${tupleTypes(type).map((item, i) => encodeExpr(abi, item, `${expr}[${i}]`)).join(', ')}])`;
+    }
+    if (type.startsWith('bytes<')) return `bytesToScVal(${expr}, ${type.slice(6, -1)})`;
     switch (type) {
         case 'address': return `addressToScVal(${expr})`;
         case 'i128': return `i128ToScVal(${expr})`;
@@ -56,8 +84,11 @@ const encodeExpr = (abi, type, expr) => {
         case 'u32': return `u32ToScVal(${expr})`;
         case 'bool': return `boolToScVal(${expr})`;
         case 'string': return `stringToScVal(${expr})`;
+        case 'symbol': return `symbolToScVal(${expr})`;
+        case 'bytes': return `bytesToScVal(${expr})`;
         default:
             if (isStruct(abi, type)) return `encode${type}(${expr})`;
+            if (isUnion(abi, type)) return expr;
             throw new Error(`Unknown ABI type: ${type}`);
     }
 };
@@ -70,15 +101,21 @@ const fieldDecoder = (abi, type) => {
             : fieldDecoder(abi, inner);
         return `decodeVec<any>(${innerDecoder})`;
     }
+    if (type.startsWith('option<')) return `decodeOption(${fieldDecoder(abi, type.slice(7, -1))})`;
+    if (type.startsWith('tuple<')) return `decodeTuple(${tupleTypes(type).map((item) => fieldDecoder(abi, item)).join(', ')})`;
+    if (type.startsWith('bytes<')) return 'decodeBytes';
     switch (type) {
         case 'address': return 'decodeAddress';
         case 'i128': return 'decodeI128';
         case 'u64': return 'decodeU64';
         case 'u32': return 'decodeU32';
         case 'bool': return 'decodeBool';
-        case 'string': return 'decodeString';
+        case 'string':
+        case 'symbol': return 'decodeString';
+        case 'bytes': return 'decodeBytes';
         default:
             if (isStruct(abi, type)) return `(value: any) => decode${type}(value as xdr.ScVal)`;
+            if (isUnion(abi, type)) return '(value: any) => value';
             throw new Error(`Unknown ABI type: ${type}`);
     }
 };
@@ -127,6 +164,7 @@ const decodeReturnLines = (abi, output) => {
         if (isStruct(abi, inner)) {
             return [`    return (decodeNative<any[]>(retval) ?? []).map((item) => decode${inner}(item));`];
         }
+        if (inner.includes('<')) return [`    return ${fieldDecoder(abi, type)}(decodeNative<any>(retval));`];
         return [`    return decodeNative<any[]>(retval) ?? [];`];
     }
     if (isStruct(abi, type)) {
@@ -178,10 +216,10 @@ const generate = (abi) => {
     lines.push('// Regenerate with: npm run generate:contract-sdk (from apps/backend)');
     lines.push("import { xdr } from '@stellar/stellar-sdk';");
     lines.push('import {');
-    lines.push('  Numeric, StructFieldDecoders, StructFieldEncoders, addressToScVal, boolToScVal,');
-    lines.push('  decodeAddress, decodeBool, decodeI128, decodeNative, decodeString, decodeStruct,');
-    lines.push('  decodeU32, decodeU64, decodeVec, encodeStruct, i128ToScVal, stringToScVal,');
-    lines.push('  u32ToScVal, u64ToScVal, vecToScVal,');
+    lines.push('  Numeric, StructFieldDecoders, StructFieldEncoders, addressToScVal, boolToScVal, bytesToScVal,');
+    lines.push('  decodeAddress, decodeBool, decodeBytes, decodeI128, decodeNative, decodeOption, decodeString,');
+    lines.push('  decodeStruct, decodeTuple, decodeU32, decodeU64, decodeVec, encodeStruct, i128ToScVal,');
+    lines.push('  optionToScVal, stringToScVal, symbolToScVal, u32ToScVal, u64ToScVal, vecToScVal,');
     lines.push("} from '../scval';");
     lines.push('');
     lines.push(`export const ORBIT_CONTRACT_WASM = '${abi.wasm}';`);

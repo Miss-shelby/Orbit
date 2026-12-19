@@ -8,7 +8,7 @@ import {
   rpc,
   Networks,
 } from '@stellar/stellar-sdk';
-import { signAndSubmit } from './soroban';
+import { signAndSubmit } from './soroban.js';
 
 // Assets a subscriber can pay with. The plan currency (USDC) is always the
 // settlement asset. Issuers are the public Circle / Aqua issuers; verify them
